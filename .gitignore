@@ -1,0 +1,12 @@
+node_modules/
+.output/
+.nitro/
+.tanstack/
+.vite/
+dist/
+coverage/
+.env
+.env.*
+*.tsbuildinfo
+*.log
+.DS_Store
