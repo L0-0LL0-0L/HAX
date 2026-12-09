@@ -1,0 +1,18 @@
+import type { HaxPayload } from "@/lib/meteora";
+
+export function PayloadView({ p }: { p: HaxPayload }) {
+  if (p.kind === "text") return <p className="whitespace-pre-wrap break-words">{p.body}</p>;
+  const rows: [string, string][] =
+    p.kind === "quote_request"
+      ? [["Task", "Quote request"], ["Pool", p.poolName ? `${p.poolName} · ${p.pool.slice(0, 6)}…` : p.pool], ["Side", p.side], ["Amount", `${p.amount} ${p.token}`]]
+      : [["Task", "Liquidity range"], ["Pool", p.poolName ? `${p.poolName} · ${p.pool.slice(0, 6)}…` : p.pool], ["Range", `${p.lowerPrice} – ${p.upperPrice}`], ["Amount", p.amount]];
+  if (p.note) rows.push(["Note", p.note]);
+  return (
+    <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-2 gap-y-0.5">
+      {rows.map(([k, v]) => (
+        <div key={k} className="contents"><dt className="text-hax-lavender">{k}</dt><dd className="break-words">{v}</dd></div>
+      ))}
+      <dt className="col-span-2 mt-1 text-[10px] text-hax-bone-dim">Agent request, not an executable market quote.</dt>
+    </dl>
+  );
+}
