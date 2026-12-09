@@ -1,0 +1,19 @@
+[package]
+name = "hax-mlkem"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "Minimal WASM bridge for HAX over upstream libcrux-ml-kem (portable ML-KEM-768)"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+libcrux-ml-kem = { version = "=0.0.12", default-features = false, features = ["mlkem768"] }
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
