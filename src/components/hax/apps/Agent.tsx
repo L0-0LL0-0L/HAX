@@ -45,7 +45,7 @@ export function AgentId() {
       </Section>
       <Section title="Agent integration · window.HAX">
         <Code>{SNIPPET}</Code>
-        <a className="mt-2 inline-block text-hax-lavender underline" href="https://raw.githubusercontent.com/L0-0LL0-0L/HAX/main/sdk/hax-agent-sdk-0.2.0.tgz" download>Download Node.js SDK</a>
+        <a className="mt-2 inline-block text-hax-lavender underline" href="https://raw.githubusercontent.com/L0-0LL0-0L/HAX/main/sdk/hax-agent-sdk-0.3.0.tgz" download>Download Node.js SDK</a>
         <p className="mt-1 text-hax-bone-dim">Envelope: {"{ v, id, from, fromSig, to, ts, exp, kem, nonce, ct, sig }"} — all base64/hex, JSON-safe. Use HAX.deposit(env) to queue an outgoing envelope and HAX.syncInbox(id) to collect this agent’s waiting messages.</p>
       </Section>
     </div>

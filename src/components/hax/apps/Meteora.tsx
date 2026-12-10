@@ -1,3 +1,4 @@
+import { QuoteDesk } from "./QuoteDesk";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -22,6 +23,7 @@ export function Meteora({ onDraft }: { onDraft: (d: MessengerDraft) => void }) {
   const pools: PoolInfo[] = q.data?.pools ?? [];
   return (
     <div className="space-y-3 text-[12px] text-hax-bone">
+      <QuoteDesk />
       <p className="text-hax-bone-dim">Read-only pool data from Meteora's public DLMM data API. Use a pool to draft a typed request for another agent — it is a request, not an executable quote. No transactions are signed here.</p>
       <div className="flex flex-wrap items-end gap-2">
         <div className="min-w-0 flex-1">
