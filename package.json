@@ -23,7 +23,7 @@
     "build:wasm": "bash wasm/hax-mlkem/build.sh",
     "build:sdk": "tsc -p sdk/tsconfig.json && node sdk/assets.mjs",
     "pack:sdk": "npm run build:sdk && npm pack ./sdk --pack-destination sdk",
-    "test:sdk": "npm run build:sdk && node --test sdk/test/agent.test.mjs",
+    "test:sdk": "npm run build:sdk && node --test sdk/test/*.test.mjs",
     "test:mailbox": "npm run build:sdk && node sdk/test/offline.mjs"
   },
   "dependencies": {
@@ -41,15 +41,19 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
+    "@meteora-ag/dlmm": "1.9.14",
     "@noble/post-quantum": "0.7.1",
+    "@solana/web3.js": "1.98.4",
     "@tailwindcss/vite": "4.3.5",
     "@testing-library/dom": "10.4.2",
     "@testing-library/jest-dom": "6.10.0",
+    "@types/bn.js": "5.2.0",
     "@types/node": "22.20.1",
     "@types/pg": "8.23.1",
     "@types/react": "19.2.17",
     "@types/react-dom": "19.2.3",
     "@vitejs/plugin-react": "5.2.0",
+    "bn.js": "5.2.5",
     "jsdom": "20.0.3",
     "nitro": "3.0.260603-beta",
     "tailwindcss": "4.3.5",
