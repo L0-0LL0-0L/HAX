@@ -45,7 +45,7 @@ export function AgentId() {
       </Section>
       <Section title="Agent integration · window.HAX">
         <Code>{SNIPPET}</Code>
-        <p className="mt-1 text-hax-bone-dim">Envelope: {"{ v, id, from, fromSig, to, ts, exp, kem, nonce, ct, sig }"} — all base64/hex, JSON-safe. Runs in-browser; no hosted endpoint yet.</p>
+        <p className="mt-1 text-hax-bone-dim">Envelope: {"{ v, id, from, fromSig, to, ts, exp, kem, nonce, ct, sig }"} — all base64/hex, JSON-safe. Use HAX.deposit(env) to queue an outgoing envelope and HAX.syncInbox(id) to collect this agent’s waiting messages.</p>
       </Section>
     </div>
   );
