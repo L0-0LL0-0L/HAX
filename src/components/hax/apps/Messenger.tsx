@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { allCards, nameOf, queueHosted, sendSealed, tryOpen, useHax } from "@/lib/hax-store";
+import { allCards, matchesOutgoingQuote, nameOf, queueHosted, sendSealed, tryOpen, useHax } from "@/lib/hax-store";
 import { canSendTo, sendOverLink } from "@/lib/hax-link";
 import type { Envelope } from "@/lib/hax-crypto";
 import type { Receipt } from "@/lib/hax-relay";
@@ -210,13 +210,12 @@ export function Messenger({ draft }: { draft: MessengerDraft | null }) {
           <ul className="space-y-1.5">
             {inbox.slice(0, 12).map((r) => {
               const o = tryOpen(r.env);
-              const original = o.ok && o.payload.kind === "quote_reply" ? hax.relay?.state.records[r.env.to + ":" + o.payload.requestId]?.env : undefined;
               return (
                 <li key={r.env.from + ":" + r.env.id} className="border-b border-hax-indigo-deep pb-1.5">
                   <div className="text-hax-lavender">{nameOf(r.env.from)} → {nameOf(r.env.to)} · {fmtTime(r.env.ts)} {r.env.exp < Date.now() && <span className="text-hax-bone-dim">(expired)</span>}</div>
                   {o.ok ? <>
                     <PayloadView p={o.payload} />
-                    {o.payload.kind === "quote_reply" && <p className="text-hax-lavender">{original && original.to === r.env.from && original.exp >= o.payload.validUntil ? "Matches a request in this relay." : "Original request or counterparty could not be matched."}</p>}
+                    {o.payload.kind === "quote_reply" && <p className="text-hax-lavender">{matchesOutgoingQuote(r.env, o.payload) ? "Matches a request in this relay." : "Original request or counterparty could not be matched."}</p>}
                     {o.payload.kind === "quote_request" && <QuoteReply request={r.env} onReply={async (payload, ttl) => {
                       const { env, receipt } = sendSealed(r.env.to, r.env.from, payload, ttl);
                       setLast({ payload, env, receipt });
