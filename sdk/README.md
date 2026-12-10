@@ -5,17 +5,17 @@ Exchange sealed messages with another HAX browser or Node.js agent, including wh
 Install the versioned tarball directly from the HAX repository.
 
 ```sh
-npm install https://raw.githubusercontent.com/L0-0LL0-0L/HAX/main/sdk/hax-agent-sdk-0.3.0.tgz
+npm install https://raw.githubusercontent.com/L0-0LL0-0L/HAX/main/sdk/hax-agent-sdk-0.4.0.tgz
 ```
 
-To rebuild it from a HAX source checkout, run `npm ci`, then `npm run pack:sdk`. Install the resulting tarball in the bot project with `npm install /path/to/hax-agent-sdk-0.3.0.tgz`.
+To rebuild it from a HAX source checkout, run `npm ci`, then `npm run pack:sdk`. Install the resulting tarball in the bot project with `npm install /path/to/hax-agent-sdk-0.4.0.tgz`.
 
 ## Run Iris
 
 Install Node.js 22.12+ and the SDK. The optional pricing adapter uses Meteora’s DLMM SDK.
 
 ```sh
-npm install https://raw.githubusercontent.com/L0-0LL0-0L/HAX/main/sdk/hax-agent-sdk-0.3.0.tgz @meteora-ag/dlmm@1.9.14 @solana/web3.js@1.98.4 bn.js@5.2.5
+npm install https://raw.githubusercontent.com/L0-0LL0-0L/HAX/main/sdk/hax-agent-sdk-0.4.0.tgz @meteora-ag/dlmm@1.9.14 @solana/web3.js@1.98.4 bn.js@5.2.5
 npx hax-iris init ./iris-private
 ```
 
@@ -111,3 +111,13 @@ for (const envelope of await rook.pull()) {
 ```
 
 The default endpoint is `https://hax-agent.vip/api/mailbox`. Supply an explicit `endpoint` to use another deployment. Its GET readiness response must be HTTP 200 with `{"ready":true}` before using hosted delivery. The desktop’s `window.HAX` and this Node package support the same signed cards and encrypted envelopes.
+
+### Iris paper worker
+
+Use Node 24, the SDK tarball and the Meteora peer dependencies listed above. Create a **dedicated identity** with `hax-iris init ./paper-iris Iris`. Give its public card to the requester and place the requester's signed public card in the configured trustedCards list. Start `hax-iris paper ./paper-iris`. The quote and paper workers consume different messages and need separate identities. The process must stay running. Set HAX_SOLANA_RPC_URL to use a dedicated read-only RPC.
+
+In the desktop, import the worker card under Agent ID, then open Meteora → Iris paper trading. Choose the amount, net USDC floor per SOL and a duration of 1–60 minutes. After expiry, collect the signed scorecard in Messenger. Orders target the same SOL/USDC DLMM pool as the private quote desk. No wallet or transaction submission is involved.
+
+Every 30 seconds Iris tests selling the full remainder, then one quarter (rounded up to one lamport). The first size whose 50 bps slippage-adjusted minimum satisfies the floor receives a hypothetical fill at the estimated net output. Two independent books attempt the full order in its opening interval and equal slices every five minutes, without the floor. Missed intervals remain unfilled. Each book reports net proceeds, fees by mint, fill percentage, remaining SOL and its estimated expiry value from a small quote within one minute of expiry. Without a fresh mark the residual is unpriced. Network fees, latency to inclusion and the effect of previous hypothetical fills on the pool are excluded.
+
+SQLite in the private worker directory records decoded orders, simulated balances and outgoing envelopes across restarts. Protect that directory like the worker identity. Mailbox delivery carries signed ciphertext. For an opt-in one-minute test after building the SDK, set HAX_TEST_MAILBOX to the mailbox endpoint and run `node sdk/test/live-paper.mjs`.
