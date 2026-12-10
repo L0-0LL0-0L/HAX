@@ -1,12 +1,12 @@
 // HAX envelope crypto. ML-KEM-768 comes from the libcrux WASM bridge (set with setKem before use);
 // Ed25519 from @noble/curves, XChaCha20-Poly1305 from @noble/ciphers, HKDF-SHA256 from @noble/hashes.
-import type { Kem } from "./mlkem-libcrux";
+import type { Kem } from "./mlkem-libcrux.js";
 import { ed25519 } from "@noble/curves/ed25519.js";
 import { xchacha20poly1305 } from "@noble/ciphers/chacha.js";
 import { hkdf } from "@noble/hashes/hkdf.js";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex, randomBytes, utf8ToBytes, concatBytes } from "@noble/hashes/utils.js";
-import type { HaxPayload } from "./meteora";
+import { checkedPayload, type HaxPayload } from "./meteora.js";
 
 export const PROTOCOL = "HAX/1 ML-KEM-768 + Ed25519 + XChaCha20-Poly1305";
 export const SKEW_MS = 5 * 60_000;
@@ -110,6 +110,9 @@ export function seal(
   ttlMs: number,
   now = Date.now(),
 ): Envelope {
+  checkedPayload(payload, now);
+  if (!Number.isFinite(ttlMs) || ttlMs <= 0) throw new Error("Envelope lifetime must be positive.");
+  const lifetime = payload.kind === "quote_reply" ? Math.min(ttlMs, payload.validUntil - now) : ttlMs;
   const { cipherText, sharedSecret } = K().encapsulate(unb64(recipient.kem), randomBytes(32));
   const base = {
     v: 1 as const,
@@ -118,7 +121,7 @@ export function seal(
     fromSig: sender.sig,
     to: recipient.id,
     ts: now,
-    exp: now + Math.min(ttlMs, MAX_TTL_MS),
+    exp: now + Math.min(Math.floor(lifetime), MAX_TTL_MS),
   };
   const nonce = randomBytes(24);
   const key = deriveKey(sharedSecret, base);
@@ -157,7 +160,7 @@ export function open(recipient: Identity, e: Envelope, knownSender?: IdentityCar
   const ss = K().decapsulate(unb64(e.kem), unb64(recipient.kemSk));
   const key = deriveKey(ss, e);
   const pt = xchacha20poly1305(key, unb64(e.nonce), header(e)).decrypt(unb64(e.ct));
-  return JSON.parse(new TextDecoder().decode(pt)) as HaxPayload;
+  return checkedPayload(JSON.parse(new TextDecoder().decode(pt)), now);
 }
 
 export function parseEnvelope(text: string): Envelope {
