@@ -14,6 +14,7 @@ import { temporalError } from "./hax-crypto";
 const K_ID = "hax.identities.v1";
 const K_CONTACTS = "hax.contacts.v1";
 const K_RELAY = "hax.relay.v1";
+const OUTGOING_QUOTE = "hax.outgoing-quote.v1:";
 const HOSTED_RECORD = "hax.inbox.hosted.v1:";
 const K_DELIV = "hax.deliveries.v1";
 
@@ -73,6 +74,9 @@ export async function initStore() {
     }
   });
   const relay = new Relay({ get: () => localStorage.getItem(K_RELAY), set: (v) => localStorage.setItem(K_RELAY, v) });
+  for (const key of Object.keys(localStorage).filter(k => k.startsWith(OUTGOING_QUOTE))) {
+    if (Number(localStorage.getItem(key)) <= Date.now()) localStorage.removeItem(key);
+  }
   for (const key of Object.keys(localStorage).filter(k => k.startsWith(HOSTED_RECORD))) {
     try {
       const env = JSON.parse(localStorage.getItem(key)!) as Envelope;
@@ -147,6 +151,9 @@ export function sendSealed(fromId: string, toId: string, payload: HaxPayload, tt
   if (!snap.relay) throw new Error("Relay not ready.");
   const env = sealFor(fromId, toId, payload, ttlMs);
   const receipt = snap.relay.submit(env);
+  if (payload.kind === "quote_request" && receipt.result === "accepted") {
+    localStorage.setItem(OUTGOING_QUOTE + receipt.key, String(env.exp));
+  }
   emit();
   return { env, receipt };
 }
@@ -164,8 +171,15 @@ export function setDelivery(d: Delivery) {
   emit();
 }
 
+export function matchesOutgoingQuote(reply: Envelope, offer: Extract<HaxPayload, { kind: "quote_reply" }>): boolean {
+  const key = reply.to + ":" + offer.requestId;
+  const original = snap.relay?.state.records[key]?.env;
+  return Boolean(original && original.to === reply.from && original.exp >= offer.validUntil &&
+    Number(localStorage.getItem(OUTGOING_QUOTE + key)) === original.exp);
+}
+
 export function clearRelay() {
-  for (const key of Object.keys(localStorage).filter(k => k.startsWith(HOSTED_RECORD))) localStorage.removeItem(key);
+  for (const key of Object.keys(localStorage).filter(k => k.startsWith(HOSTED_RECORD) || k.startsWith(OUTGOING_QUOTE))) localStorage.removeItem(key);
   snap.relay?.clear();
   emit();
 }
