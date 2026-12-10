@@ -1,12 +1,16 @@
 {
   "extends": "../tsconfig.json",
-  "include": ["node.ts"],
+  "include": [
+    "*.ts"
+  ],
   "compilerOptions": {
     "module": "NodeNext",
     "moduleResolution": "NodeNext",
     "rootDir": "..",
     "outDir": "dist",
-    "types": ["node"],
+    "types": [
+      "node"
+    ],
     "allowImportingTsExtensions": false,
     "noEmit": false,
     "declaration": true,
