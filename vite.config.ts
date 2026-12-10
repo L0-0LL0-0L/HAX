@@ -7,5 +7,11 @@ import { defineConfig } from "vite";
 
 export default defineConfig({
   resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
-  plugins: [tailwindcss(), tanstackStart(), react(), nitro({ preset: "node-server" })],
+  plugins: [
+    tailwindcss(),
+    tanstackStart(),
+    react(),
+    // npm start runs the .output/server/index.mjs entry emitted by this preset.
+    nitro({ preset: "node-server" }),
+  ],
 });
