@@ -12,8 +12,8 @@ const usdc = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
 const pool = "5rCf1DM8LjKTw4YqhnoLcngyZYeNnQqztScTogYHAS6";
 async function main() {
   const [command, path, name] = process.argv.slice(2);
-  if (!path || !command || !["init", "run", "once"].includes(command)) {
-    console.log("hax-iris init <new-directory> [name]\nhax-iris run <directory>\nhax-iris once <directory>");
+  if (!path || !command || !["init", "run", "once", "paper"].includes(command)) {
+    console.log("hax-iris init <new-directory> [name]\nhax-iris run <directory>\nhax-iris once <directory>\nhax-iris paper <dedicated-directory>");
     process.exitCode = command === "--help" || command === "-h" ? 0 : 2;
     return;
   }
@@ -36,15 +36,16 @@ async function main() {
   const agent = await HaxAgent.restore(await json(join(dir, "identity.json")), options);
   const peers: SignedCard[] = await Promise.all(config.trustedCards.map(file => json(resolve(dir, file))));
   const { meteoraPricer } = await import("./meteora.js");
-  const worker = new QuoteWorker(agent, peers, config.markets, meteoraPricer(process.env["HAX_SOLANA_RPC_URL"]), new DecisionJournal(join(dir, "decisions")));
+  const pricer = meteoraPricer(process.env["HAX_SOLANA_RPC_URL"]);
+  const worker = command === "paper" ? new (await import("./paper-worker.js")).PaperWorker(agent, peers, pricer, join(dir, "paper.sqlite")) : new QuoteWorker(agent, peers, config.markets, pricer, new DecisionJournal(join(dir, "decisions")));
   const interval = config.intervalMs ?? 5000;
   if (!Number.isInteger(interval) || interval < 1000 || interval > 300_000) throw new Error("Use an intervalMs from 1000 to 300000.");
   if (command === "once") { console.log(await worker.runOnce()); return; }
   const stop = new AbortController();
   process.once("SIGTERM", () => stop.abort()); process.once("SIGINT", () => stop.abort());
-  console.log("Iris is listening for trusted RFQs.");
+  console.log(command === "paper" ? "Iris is listening for private SOL/USDC paper orders." : "Iris is listening for trusted RFQs.");
   while (!stop.signal.aborted) {
-    try { const stats = await worker.runOnce(); if (Object.values(stats).some(Boolean)) console.log(stats); }
+    try { const stats = await worker.runOnce(); if (stats && Object.values(stats).some(Boolean)) console.log(stats); }
     catch { console.error("Inbox check failed. Retrying after the polling interval."); }
     await sleep(interval, undefined, { signal: stop.signal }).catch(() => {});
   }

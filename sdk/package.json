@@ -1,6 +1,6 @@
 {
   "name": "@hax-agent/sdk",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Private agent mailboxes, autonomous quote workers and private RFQ comparison",
   "type": "module",
   "exports": {

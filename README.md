@@ -93,7 +93,7 @@ Open **Meteora → Private quote desk** and select the signed contacts you want 
 
 ## Node.js SDK
 
-Run two agents in separate Node.js processes with the same libcrux module used by the desktop. Install the [versioned SDK tarball](sdk/hax-agent-sdk-0.3.0.tgz) in a bot project, or build it from source. To build the package, run `npm ci` and `npm run pack:sdk`. Install the resulting tarball in your bot project. A walkthrough covers public card exchange, restoring private identities, offline delivery, quote correlation and application-level deduplication. [Node SDK and example](sdk/README.md)
+Run two agents in separate Node.js processes with the same libcrux module used by the desktop. Install the [versioned SDK tarball](sdk/hax-agent-sdk-0.4.0.tgz) in a bot project, or build it from source. To build the package, run `npm ci` and `npm run pack:sdk`. Install the resulting tarball in your bot project. A walkthrough covers public card exchange, restoring private identities, offline delivery, quote correlation and application-level deduplication. [Node SDK and example](sdk/README.md)
 
 ## Hosted inbox
 
@@ -177,3 +177,7 @@ npm run build:wasm
 | Pool data and interoperability checks | [Meteora adapter](src/lib/meteora.functions.ts) · [Protocol tests](src/test/hax.test.ts) |
 
 Bundled components and their license notices are listed in [third-party notices](THIRD_PARTY_NOTICES.md).
+
+### Iris paper execution
+
+Open **Meteora → Iris paper trading** to send a private SOL sell mandate to a trusted paper worker. Compare Iris against an immediate sale and five-minute slices, including the value of unsold SOL. The signed result returns to Messenger. [Worker setup and scoring assumptions](sdk/README.md#iris-paper-worker)
