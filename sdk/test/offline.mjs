@@ -39,7 +39,10 @@ if (role === "init") {
     method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ op: "pull", proof })
   });
   assert.equal((await pickup()).status, 200);
-  assert.equal((await pickup()).status, 409);
+  const repeated = await pickup();
+  assert.ok([401, 409].includes(repeated.status), "A used pickup proof must be rejected.");
+  const rejection = await repeated.json();
+  assert.match([rejection.error, rejection.message].join(" "), /nonce_reused|already used/i);
   const [env, ...others] = await iris.pull();
   assert.ok(env);
   assert.equal(others.length, 0);
