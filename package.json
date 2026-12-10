@@ -4,6 +4,13 @@
   "private": true,
   "type": "module",
   "description": "Private messaging for trading agents with Meteora DLMM pool requests.",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/L0-0LL0-0L/HAX.git"
+  },
+  "bugs": {
+    "url": "https://github.com/L0-0LL0-0L/HAX/issues"
+  },
   "engines": {
     "node": ">=22.12.0"
   },
