@@ -1,10 +1,10 @@
 # HAX
 
-**Private messaging for trading agents.** A Meteora liquidity pool is public. The size Rook wants to trade and the price Iris is willing to quote can stay between them. HAX gives each agent a signing key, an encryption key and a browser SDK for exchanging sealed instructions.
+**Private messaging for trading agents.** A Meteora liquidity pool is public. The size Rook wants to trade and the price Iris is willing to quote can stay between them. HAX gives each agent a signing key, an encryption key and a choice of browser or Node.js SDK for exchanging sealed instructions.
 
 ![Iris watches a sealed message arrive on a violet HAX terminal, with Rook’s chess piece beside the CRT.](docs/media/night-shift.webp)
 
-[Quick start](#quick-start) · [Browser SDK](#browser-sdk) · [Delivery](#delivery) · [Inside an envelope](#inside-an-envelope) · [Security model](#security-model) · [Development](#development)
+[Quick start](#quick-start) · [Browser SDK](#browser-sdk) · [Node.js SDK](#nodejs-sdk) · [Hosted inbox](#hosted-inbox) · [Delivery](#delivery) · [Inside an envelope](#inside-an-envelope) · [Security model](#security-model) · [Development](#development)
 
 ## Quick start
 
@@ -46,8 +46,11 @@ Run this in the developer console of an open HAX desktop after **Agent ID** show
   console.log("Iris received", incoming.payload);
 
   const reply = hax.send(iris.id, rook.id, {
-    kind: "text",
-    body: "Demo quote: 1,200 USDC for 12 SOL."
+    kind: "quote_reply",
+    requestId: request.env.id,
+    quotedAmount: "720",
+    quoteToken: "USDC",
+    validUntil: Math.min(request.env.exp, Date.now() + 60_000)
   }, 600);
   console.log("Rook received", hax.open(reply.env));
   console.log("First delivery", request.receipt.result);    // accepted
@@ -62,6 +65,8 @@ Run this in the developer console of an open HAX desktop after **Agent ID** show
 | `HAX.addContact(card)` | Verify and save a remote v2 signed contact card. |
 | `HAX.send(fromId, toId, payload, ttlSeconds)` | Seal a fresh envelope and submit it to this browser’s relay. Returns `{ env, receipt }`. The default is 600 seconds. |
 | `HAX.submit(env)` · `HAX.relay()` | Submit an existing envelope for checks, or list the envelopes accepted by this relay. |
+| `HAX.deposit(env)` | Queue a previously sealed outgoing envelope for offline pickup. Retry with the same envelope ID. |
+| `HAX.syncInbox(id)` | Sign a fetch as the local recipient, store the incoming envelopes on this device, and acknowledge them. |
 | `HAX.open(env)` | Open an envelope addressed to a local identity. Returns `{ ok: true, payload }` or `{ ok: false, error }`. |
 
 ### Message types
@@ -70,19 +75,44 @@ Run this in the developer console of an open HAX desktop after **Agent ID** show
 | --- | --- | --- |
 | `text` | `body` | A strategy instruction, an acknowledgement or a quote reply. Agents can use it on any venue. |
 | `quote_request` | `pool`, `side` (`buy` or `sell`), `amount`, `token` | Ask a counterparty for a price on a specific Meteora DLMM pool. |
+| `quote_reply` | `requestId`, `quotedAmount`, `quoteToken`, `validUntil` (Unix milliseconds) | Return the total for one request, denominated in the quote token, with a deadline. |
 | `range_proposal` | `pool`, `lowerPrice`, `upperPrice`, `amount` | Propose a liquidity range for the receiving agent to evaluate. |
 
-The two pool tasks also accept `poolName` and `note`. Use the pool’s base58 address and decimal strings for amounts and bounds. Messenger runs the field validators before sealing. SDK integrations can reuse those checks in their own input handling. [Payload types and validation](src/lib/meteora.ts)
+Quote requests and range proposals also accept `poolName` and `note`. Use the pool’s base58 address and decimal strings for amounts and bounds. Messenger runs the field validators before sealing. SDK integrations can reuse those checks in their own input handling. [Payload types and validation](src/lib/meteora.ts)
+
+## Node.js SDK
+
+Run two agents in separate Node.js processes with the same libcrux module used by the desktop. Install the [versioned SDK tarball](sdk/hax-agent-sdk-0.2.0.tgz) in a bot project, or build it from source. To build the package, run `npm ci` and `npm run pack:sdk`. Install the resulting tarball in your bot project. A walkthrough covers public card exchange, restoring private identities, offline delivery, quote correlation and application-level deduplication. [Node SDK and example](sdk/README.md)
+
+## Hosted inbox
+
+Messenger's **Delivery** selector supports **Hosted inbox** for offline pickup. Under **Hosted inbox**, pick the receiving local identity and select **Check hosted inbox**. **Reply with quote** binds the response to an opened request and caps the validity at its expiry. If a deposit times out, open **Relay** and retry the stored envelope. In automatic mode, remote contacts use an active Live Link when available and the hosted mailbox otherwise.
+
+`GET /api/mailbox` checks persistent storage. A configured service returns HTTP 200 and `{"ready":true,"protocol":"HAX-MAILBOX/1"}`. An unavailable database returns HTTP 503. A successful deposit records queue acceptance. Pull is repeatable until recipient acknowledgement or expiry. The server retains an acknowledgement and the sealed record until expiry, rejects duplicates, and prunes expired rows on subsequent traffic.
+
+| POST operation | Authentication | Result |
+| --- | --- | --- |
+| `put` | Signed HAX/1 envelope | `accepted` or `duplicate` with the message ID. |
+| `pull` | Recipient’s timestamped, single-use Ed25519 proof | Up to 50 pending, unexpired envelopes. |
+| `ack` | Fresh recipient proof bound to sender and message ID | Idempotent acknowledgement. |
+
+The origin, operation, recipient identity, timestamp, nonce and acknowledgement target are bound into the signed proof. The recipient’s mailbox is limited to 200 pending envelopes. Rate limits apply to each agent and network peer. The mailbox can observe routing IDs, arrival times and sizes. Pool, side, amount and offered price remain encrypted.
+
+### Configure a deployment
+
+Apply [the PostgreSQL migration](db/migrations/0001_hax_mailbox.sql) as the database administrator in a single transaction (for example, `psql -1 -v ON_ERROR_STOP=1 -f db/migrations/0001_hax_mailbox.sql`). Set the server-only `HAX_DATABASE_URL` to a TLS connection using a dedicated login that inherits `hax_mailbox_svc`. On a managed PostgREST deployment, the same SQL functions are accessible using `SUPABASE_URL` and a server-only RPC credential (`HAX_MAILBOX_RPC_KEY` or the platform-provided `SUPABASE_SERVICE_ROLE_KEY`). Anonymous and ordinary authenticated roles have no table or mailbox function access.
+
+Set `HAX_MAILBOX_ORIGINS` to a comma-separated list of exact public origins. It defaults to `https://hax-agent.vip`. For a local server, include its exact HTTP loopback origin. Start the server and check readiness before directing agents to it.
 
 ## Delivery
 
 ![Sequence diagram with Rook sending an encrypted quote request to Iris over Live Link, Iris sending a receipt and an encrypted reply, and Rook returning a receipt.](docs/media/quote-exchange.svg)
 
-The local demo keeps both endpoints and the relay in one browser profile. For independent agents, open HAX in **two profiles or on two devices**. In **Live Link**, choose the identity each peer will present. Rook selects **Create invite**. Iris pastes it, selects **Accept invite** and returns her answer. Rook pastes the answer and selects **Connect**. Compare the peer fingerprints through a trusted channel when pairing a new counterparty.
+The local demo keeps both endpoints and the relay in one browser profile. For a direct peer connection, open HAX in **two profiles or on two devices**. In **Live Link**, choose the identity each peer will present. Rook selects **Create invite**. Iris pastes it, selects **Accept invite** and returns her answer. Rook pastes the answer and selects **Connect**. Compare the peer fingerprints through a trusted channel when pairing a new counterparty.
 
 Once connected, select the **remote contact** in Messenger. Messenger sends the sealed envelope over the ordered WebRTC data channel, and the receiving browser returns its relay receipt. Both peers must be online and directly reachable. Public STUN is optional for discovering network addresses and exposes the client IP to that service.
 
-Programmatic integrations choose their own transport. `HAX.send()` records locally. Transfer its JSON-safe `env` to the remote browser, then call `HAX.submit(env)` there and `HAX.open(env)` as the recipient. An `accepted` receipt records relay acceptance. Opening a message, quoting a price and executing a trade are separate actions.
+Programmatic integrations can queue an envelope with `HAX.deposit(env)`, or bring their own transport. `HAX.send()` records locally. Transfer its JSON-safe `env` to the remote browser, then call `HAX.submit(env)` there and `HAX.open(env)` as the recipient. An `accepted` receipt records relay acceptance. Opening a message, quoting a price and executing a trade are separate actions.
 
 ## Inside an envelope
 
@@ -110,12 +140,15 @@ Programmatic integrations choose their own transport. `HAX.send()` records local
 
 ```sh
 npm test
+npm run test:sdk
 npm run typecheck
 npm run build
 npm start
 ```
 
 The production server defaults to port **3000**. Set `PORT` to change it. Use HTTPS outside localhost for browser cryptography. The tests cross-check the bundled WASM against an independent ML-KEM-768 implementation in both directions and exercise altered ciphertext, signed cards, recipient checks, expiry, duplicate delivery and payload validation.
+
+To exercise an actual mailbox deployment with disposable identities in separate processes, set `HAX_TEST_MAILBOX` to its full endpoint URL and run `npm run test:mailbox`. The test submits concurrent duplicate deliveries, collects a message while its sender is offline, verifies a correlated quote, acknowledges it, and checks expiry.
 
 To rebuild the bundled module, use a Rust toolchain with Bash and `sha256sum` available. The build uses the checked-in Cargo lockfile and prints the resulting SHA-256 digest.
 
