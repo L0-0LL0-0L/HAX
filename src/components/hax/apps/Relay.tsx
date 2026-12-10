@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { clearRelay, nameOf, submitToRelay, useHax } from "@/lib/hax-store";
+import { clearRelay, nameOf, queueHosted, submitToRelay, useHax } from "@/lib/hax-store";
+import { HostedInbox } from "./HostedInbox";
 import { parseEnvelope } from "@/lib/hax-crypto";
 import { canSendTo, sendOverLink } from "@/lib/hax-link";
 import { Btn, Code, CopyBtn, Section, fmtTime, inputCls } from "../ui";
@@ -16,13 +17,14 @@ export function RelayInspector() {
   return (
     <div className="space-y-3 text-[12px] text-hax-bone">
       <p className="bevel-in bg-hax-indigo-deep p-2 text-hax-lavender">
-        <b className="text-hax-bone">This-device relay.</b> Envelopes and receipts persist in this browser's storage. No hosted relay is deployed. Other browsers are reached by Live Link (direct WebRTC) or by copying an envelope; only the recipient's key opens it.
+        <b className="text-hax-bone">This-device relay.</b> This browser keeps its own copy. Queue an outgoing envelope for offline pickup or use a paired Live Link for direct delivery.
       </p>
       <div className="grid grid-cols-3 gap-2 text-center">
         {([["Accepted", relay.acceptedCount], ["Duplicates suppressed", relay.count("duplicate")], ["Rejected", relay.count("rejected")]] as const).map(([l, v]) => (
           <div key={l} className="bevel-in bg-hax-black p-1.5"><div className="font-pixel text-[18px] text-hax-lavender" data-testid={`stat-${l}`}>{v}</div><div className="text-[10px] text-hax-bone-dim">{l}</div></div>
         ))}
       </div>
+      <Section title="Hosted inbox"><HostedInbox /></Section>
       <Section title="Stored envelopes (ciphertext only)">
         {records.length === 0 ? (
           <p className="text-hax-bone-dim">Empty. Send something from Messenger — it lands here sealed.</p>
@@ -41,8 +43,10 @@ export function RelayInspector() {
                 <div className="mt-1 flex flex-wrap gap-1">
                   <Btn onClick={() => { const rc = submitToRelay(r.env); setMsg(`Redeliver ${r.env.id.slice(0, 8)}: ${rc.result}${rc.reason ? ` (${rc.reason})` : ""}. Accepted count stays ${relay.acceptedCount}.`); }}>Redeliver</Btn>
                   <CopyBtn text={JSON.stringify(r.env)} label="Copy envelope" />
+                  {hax.identities.some(i => i.id === r.env.from) && r.env.exp > now &&
+                    <Btn onClick={async () => { try { const rc = await queueHosted(r.env); setMsg(rc.result === "accepted" ? "Queued for offline pickup." : "The mailbox already accepted this envelope."); } catch (error) { setMsg(error instanceof Error ? error.message : "Hosted inbox unavailable."); } }}>Queue in hosted inbox</Btn>}
                   {canSendTo(r.env.to) && <Btn onClick={() => setMsg(sendOverLink(r.env) ?? `Sent ${r.env.id.slice(0, 8)} over live link; watch for the peer receipt.`)}>Send over live link</Btn>}
-                  {hax.deliveries[key] && <span className="self-center text-hax-lavender">link: {hax.deliveries[key].status}</span>}
+                  {hax.deliveries[key] && <span className="self-center text-hax-lavender">{hax.deliveries[key].via === "mailbox" ? "Hosted inbox" : "Live Link"} · {hax.deliveries[key].status}</span>}
                 </div>
               </li>
             ))}

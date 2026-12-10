@@ -8,13 +8,17 @@ import {
 import { instantiateLibcrux } from "./mlkem-libcrux";
 import { Relay, type Receipt } from "./hax-relay";
 import type { HaxPayload } from "./meteora";
+import { ackEnvelope, depositEnvelope, pullMailbox } from "./hax-mailbox-client";
+import { temporalError } from "./hax-crypto";
 
 const K_ID = "hax.identities.v1";
 const K_CONTACTS = "hax.contacts.v1";
 const K_RELAY = "hax.relay.v1";
+const OUTGOING_QUOTE = "hax.outgoing-quote.v1:";
+const HOSTED_RECORD = "hax.inbox.hosted.v1:";
 const K_DELIV = "hax.deliveries.v1";
 
-export type Delivery = { key: string; via: "link"; to: string; status: "sent" | Receipt["result"] | "failed"; reason?: string; at: number };
+export type Delivery = { key: string; via: "link" | "mailbox"; to: string; status: "queued" | "sent" | Receipt["result"] | "failed"; reason?: string; at: number };
 
 type Snapshot = {
   ready: boolean;
@@ -70,6 +74,16 @@ export async function initStore() {
     }
   });
   const relay = new Relay({ get: () => localStorage.getItem(K_RELAY), set: (v) => localStorage.setItem(K_RELAY, v) });
+  for (const key of Object.keys(localStorage).filter(k => k.startsWith(OUTGOING_QUOTE))) {
+    if (Number(localStorage.getItem(key)) <= Date.now()) localStorage.removeItem(key);
+  }
+  for (const key of Object.keys(localStorage).filter(k => k.startsWith(HOSTED_RECORD))) {
+    try {
+      const env = JSON.parse(localStorage.getItem(key)!) as Envelope;
+      if (temporalError(env)) localStorage.removeItem(key);
+      else if (ids.some(i => i.id === env.to) && !relay.state.records[env.from + ":" + env.id]) relay.submit(env);
+    } catch { /* An unreadable local record must not prevent the desktop from starting. */ }
+  }
   snap = { ...snap, ready: true, provider: kemProvider(), identities: ids, contacts, relay, deliveries: readJson(K_DELIV, {}) };
   emit();
   exposeApi();
@@ -137,6 +151,9 @@ export function sendSealed(fromId: string, toId: string, payload: HaxPayload, tt
   if (!snap.relay) throw new Error("Relay not ready.");
   const env = sealFor(fromId, toId, payload, ttlMs);
   const receipt = snap.relay.submit(env);
+  if (payload.kind === "quote_request" && receipt.result === "accepted") {
+    localStorage.setItem(OUTGOING_QUOTE + receipt.key, String(env.exp));
+  }
   emit();
   return { env, receipt };
 }
@@ -154,7 +171,15 @@ export function setDelivery(d: Delivery) {
   emit();
 }
 
+export function matchesOutgoingQuote(reply: Envelope, offer: Extract<HaxPayload, { kind: "quote_reply" }>): boolean {
+  const key = reply.to + ":" + offer.requestId;
+  const original = snap.relay?.state.records[key]?.env;
+  return Boolean(original && original.to === reply.from && original.exp >= offer.validUntil &&
+    Number(localStorage.getItem(OUTGOING_QUOTE + key)) === original.exp);
+}
+
 export function clearRelay() {
+  for (const key of Object.keys(localStorage).filter(k => k.startsWith(HOSTED_RECORD) || k.startsWith(OUTGOING_QUOTE))) localStorage.removeItem(key);
   snap.relay?.clear();
   emit();
 }
@@ -170,6 +195,40 @@ export function tryOpen(env: Envelope): { ok: true; payload: HaxPayload } | { ok
   }
 }
 
+const hostedEndpoint = () => new URL("/api/mailbox", window.location.origin);
+
+export async function queueHosted(env: Envelope) {
+  if (!localIdentity(env.from)) throw new Error("Only a local sender can queue an envelope.");
+  const base = { key: env.from + ":" + env.id, via: "mailbox" as const, to: env.to, at: Date.now() };
+  try {
+    const receipt = await depositEnvelope(hostedEndpoint(), env);
+    setDelivery({ ...base, status: receipt.result === "accepted" ? "queued" : "duplicate" });
+    return receipt;
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : "Hosted delivery failed.";
+    setDelivery({ ...base, status: "failed", reason });
+    throw error;
+  }
+}
+
+export async function syncHostedInbox(id: string) {
+  const me = localIdentity(id);
+  if (!me) throw new Error("Choose a local agent.");
+  const endpoint = hostedEndpoint();
+  const envelopes = await pullMailbox(endpoint, me);
+  let count = 0;
+  for (const env of envelopes) {
+    if (temporalError(env)) continue;
+    const receipt = submitToRelay(env);
+    if (receipt.result === "rejected") continue;
+    // A per-envelope write survives concurrent tabs and precedes remote acknowledgement.
+    localStorage.setItem(HOSTED_RECORD + receipt.key, JSON.stringify(env));
+    await ackEnvelope(endpoint, me, env);
+    count++;
+  }
+  return { count };
+}
+
 function exposeApi() {
   (window as unknown as { HAX: unknown }).HAX = {
     version: "HAX/1",
@@ -178,6 +237,8 @@ function exposeApi() {
     contacts: () => allCards(),
     addContact,
     send: (fromId: string, toId: string, payload: HaxPayload, ttlSeconds = 600) => sendSealed(fromId, toId, payload, ttlSeconds * 1000),
+    deposit: queueHosted,
+    syncInbox: syncHostedInbox,
     submit: submitToRelay,
     open: tryOpen,
     relay: () => Object.values(snap.relay?.state.records ?? {}).map((r) => r.env),

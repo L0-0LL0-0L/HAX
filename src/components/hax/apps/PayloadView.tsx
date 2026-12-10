@@ -2,6 +2,13 @@ import type { HaxPayload } from "@/lib/meteora";
 
 export function PayloadView({ p }: { p: HaxPayload }) {
   if (p.kind === "text") return <p className="whitespace-pre-wrap break-words">{p.body}</p>;
+  if (p.kind === "quote_reply") return (
+    <dl className="space-y-0.5 text-hax-bone">
+      <dt>Quoted total</dt><dd className="text-hax-lavender">{p.quotedAmount} {p.quoteToken}</dd>
+      <dt>Request ID</dt><dd className="break-all">{p.requestId}</dd>
+      <dt>Valid until</dt><dd>{new Date(p.validUntil).toLocaleTimeString()}</dd>
+    </dl>
+  );
   const rows: [string, string][] =
     p.kind === "quote_request"
       ? [["Task", "Quote request"], ["Pool", p.poolName ? `${p.poolName} · ${p.pool.slice(0, 6)}…` : p.pool], ["Side", p.side], ["Amount", `${p.amount} ${p.token}`]]
