@@ -1,29 +1,13 @@
+import { isSolanaAddress } from "./solana-address.js";
+import { checkedRfq, type RfqMessage } from "./rfq.js";
+export { isSolanaAddress, base58Decode } from "./solana-address.js";
 // Typed HAX payloads and validation for Meteora pool tasks.
 export type HaxPayload =
+  | RfqMessage
   | { kind: "text"; body: string }
   | { kind: "quote_request"; pool: string; poolName?: string; side: "buy" | "sell"; amount: string; token: string; note?: string }
   | { kind: "quote_reply"; requestId: string; quotedAmount: string; quoteToken: string; validUntil: number }
   | { kind: "range_proposal"; pool: string; poolName?: string; lowerPrice: string; upperPrice: string; amount: string; note?: string };
-
-const B58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
-
-export function base58Decode(s: string): Uint8Array | null {
-  if (!s || !/^[1-9A-HJ-NP-Za-km-z]+$/.test(s)) return null;
-  let n = 0n;
-  for (const c of s) n = n * 58n + BigInt(B58.indexOf(c));
-  const bytes: number[] = [];
-  while (n > 0n) {
-    bytes.unshift(Number(n % 256n));
-    n /= 256n;
-  }
-  for (const c of s) {
-    if (c !== "1") break;
-    bytes.unshift(0);
-  }
-  return Uint8Array.from(bytes);
-}
-
-export const isSolanaAddress = (s: string) => base58Decode(s.trim())?.length === 32;
 
 export function amountError(s: string): string | null {
   const t = s.trim();
@@ -41,6 +25,10 @@ export function expiryError(minutes: number): string | null {
 
 export function validatePayload(p: HaxPayload, now = Date.now()): Record<string, string> {
   const e: Record<string, string> = {};
+  if (p.kind === "rfq" || p.kind === "rfq_offer" || p.kind === "rfq_decline") {
+    try { checkedRfq(p, now); } catch (error) { e["rfq"] = (error as Error).message; }
+    return e;
+  }
   if (p.kind === "text") {
     if (!p.body.trim()) e["body"] = "Write a message.";
     if (p.body.length > 2000) e["body"] = "Keep it under 2000 characters.";
@@ -79,6 +67,7 @@ export function checkedPayload(raw: unknown, now = Date.now()): HaxPayload {
     range_proposal: ["pool", "lowerPrice", "upperPrice", "amount"],
   } as const;
   const kind = fields["kind"];
+  if (kind === "rfq" || kind === "rfq_offer" || kind === "rfq_decline") return checkedRfq(fields, now);
   if (typeof kind !== "string" || !Object.hasOwn(required, kind)) throw new Error("Unknown HAX message type.");
   for (const name of required[kind as keyof typeof required]) {
     if (typeof fields[name] !== "string" || fields[name].length > 2000) throw new Error("Invalid message field: " + name);

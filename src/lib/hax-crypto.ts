@@ -112,7 +112,7 @@ export function seal(
 ): Envelope {
   checkedPayload(payload, now);
   if (!Number.isFinite(ttlMs) || ttlMs <= 0) throw new Error("Envelope lifetime must be positive.");
-  const lifetime = payload.kind === "quote_reply" ? Math.min(ttlMs, payload.validUntil - now) : ttlMs;
+  const lifetime = (payload.kind === "quote_reply" || payload.kind === "rfq_offer") ? Math.min(ttlMs, payload.validUntil - now) : ttlMs;
   const { cipherText, sharedSecret } = K().encapsulate(unb64(recipient.kem), randomBytes(32));
   const base = {
     v: 1 as const,
