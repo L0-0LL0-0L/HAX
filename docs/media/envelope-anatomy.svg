@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="422" viewBox="0 0 960 422" role="img" aria-labelledby="e-title e-desc">
+  <title id="e-title">What travels in a HAX/1 envelope</title>
+  <desc id="e-desc">The wire format exposes routing, timestamps, KEM ciphertext, nonce, encrypted payload and signature. A recipient opens the encrypted payload to see the quote request, pool, side, size, token and optional note. Cryptographic byte lengths shown are before base64 encoding.</desc>
+  <rect width="960" height="422" rx="16" fill="#141020"/>
+  <rect x="1" y="1" width="958" height="420" rx="15" fill="none" stroke="#44354c" stroke-width="2"/>
+  <g font-family="DejaVu Sans, Arial, sans-serif">
+    <text x="36" y="49" fill="#fff0da" font-size="32" font-weight="bold">What travels in an envelope</text>
+    <text x="37" y="78" fill="#c7bbd2" font-size="17">The signed record carries routing information and one encrypted JSON payload.</text>
+    <text x="924" y="47" text-anchor="end" fill="#c3b8cf" font-family="DejaVu Sans Mono, Consolas, monospace" font-size="15">HAX/1</text>
+    <rect x="34" y="104" width="488" height="251" rx="8" fill="#241e2c" stroke="#725c75"/>
+    <rect x="544" y="104" width="382" height="251" rx="8" fill="#182825" stroke="#588c7d"/>
+    <text x="55" y="138" fill="#f5d9bc" font-size="21" font-weight="bold">Fields on the wire</text>
+    <text x="565" y="138" fill="#b5f4de" font-size="21" font-weight="bold">Inside the opened payload</text>
+    <path d="M55 153H500 M565 153H904" stroke="#625466"/>
+    <g font-size="15" fill="#d2c3d2">
+      <text x="55" y="181">Routing</text><text x="55" y="212">Timing</text>
+      <text x="55" y="243">KEM ciphertext</text><text x="55" y="274">Nonce</text>
+      <text x="55" y="305">Encrypted body</text><text x="55" y="336">Signature</text>
+    </g>
+    <g font-family="DejaVu Sans Mono, Consolas, monospace" font-size="16" fill="#fff0da">
+      <text x="202" y="181">v · id · from · fromSig · to</text>
+      <text x="202" y="212">ts · exp</text>
+      <text x="202" y="243">kem  (1,088 B)</text><text x="202" y="274">nonce  (24 B)</text>
+      <text x="202" y="305">ct  (variable length)</text><text x="202" y="336">sig  (64 B)</text>
+    </g>
+    <g font-family="DejaVu Sans Mono, Consolas, monospace" font-size="16">
+      <g fill="#a4cbbb">
+        <text x="565" y="181">kind</text><text x="565" y="212">pool</text><text x="565" y="243">side</text>
+        <text x="565" y="274">amount</text><text x="565" y="305">token</text><text x="565" y="336">note</text>
+      </g>
+      <g fill="#e3f9e9">
+        <text x="657" y="181">quote_request</text><text x="657" y="212">5rCf…YHAS6</text>
+        <text x="657" y="243">sell</text><text x="657" y="274">"12"</text>
+        <text x="657" y="305">SOL</text><text x="657" y="336">Quote the full size.</text>
+      </g>
+    </g>
+    <path d="M36 374H924" stroke="#47394e"/>
+    <text x="37" y="402" fill="#d0c5d6" font-size="16">Byte counts are before Base64 encoding. The example pool address is abbreviated.</text>
+  </g>
+</svg>

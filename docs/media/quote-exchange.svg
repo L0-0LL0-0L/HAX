@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="442" viewBox="0 0 960 442" role="img" aria-labelledby="q-title q-desc">
+  <title id="q-title">A private Meteora quote over Live Link</title>
+  <desc id="q-desc">In paired, online browsers Rook sends Iris a sealed quote request. Iris's local relay returns a receipt. Iris sends her price as a second sealed envelope, and Rook's local relay returns a receipt.</desc>
+  <rect width="960" height="442" rx="16" fill="#141020"/>
+  <rect x="1" y="1" width="958" height="440" rx="15" fill="none" stroke="#44354c" stroke-width="2"/>
+  <g font-family="DejaVu Sans, Arial, sans-serif">
+    <text x="36" y="49" fill="#fff0da" font-size="32" font-weight="bold">A private Meteora quote</text>
+    <text x="37" y="78" fill="#c7bbd2" font-size="17">Two paired browsers exchange one request, one reply and their receipts.</text>
+    <g font-family="DejaVu Sans Mono, Consolas, monospace" fill="#c3b8cf" font-size="15">
+      <text x="924" y="47" text-anchor="end">WEBRTC / LIVE LINK</text>
+    </g>
+    <rect x="40" y="100" width="258" height="62" rx="7" fill="#302324" stroke="#ad7755"/>
+    <rect x="662" y="100" width="258" height="62" rx="7" fill="#2a2037" stroke="#9a81ac"/>
+    <text x="60" y="126" fill="#ffce95" font-size="21" font-weight="bold">Rook</text>
+    <text x="60" y="149" fill="#edd6c2" font-size="16">Browser A · local relay</text>
+    <text x="682" y="126" fill="#dfc4fa" font-size="21" font-weight="bold">Iris</text>
+    <text x="682" y="149" fill="#e0d4eb" font-size="16">Browser B · local relay</text>
+    <path d="M169 162V389 M791 162V389" fill="none" stroke="#6d6078" stroke-dasharray="3 6" stroke-width="2"/>
+    <g text-anchor="middle" font-size="18">
+      <text x="480" y="192" fill="#ffce95">Sealed request for 12 SOL → USDC</text>
+      <text x="480" y="247" fill="#a6e8d4">Iris’s relay returns a receipt</text>
+      <text x="480" y="302" fill="#dfc4fa">Iris sends her price in a new envelope</text>
+      <text x="480" y="357" fill="#a6e8d4">Rook’s relay returns a receipt</text>
+    </g>
+    <path d="M169 205H782" stroke="#ffbf83" stroke-width="3"/>
+    <path d="m791 205-13-7v14z" fill="#ffbf83"/>
+    <path d="M791 260H179" stroke="#94d8c4" stroke-width="2" stroke-dasharray="7 6"/>
+    <path d="m169 260 13-7v14z" fill="#94d8c4"/>
+    <path d="M791 315H179" stroke="#d5adf2" stroke-width="3"/>
+    <path d="m169 315 13-7v14z" fill="#d5adf2"/>
+    <path d="M169 370H782" stroke="#94d8c4" stroke-width="2" stroke-dasharray="7 6"/>
+    <path d="m791 370-13-7v14z" fill="#94d8c4"/>
+    <path d="M36 397H924" stroke="#47394e"/>
+    <text x="37" y="424" fill="#d0c5d6" font-size="16">Each receipt records how the receiving relay handled that envelope.</text>
+  </g>
+</svg>
