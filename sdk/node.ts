@@ -11,6 +11,9 @@ import { ackEnvelope, depositEnvelope, pullMailbox, type Deposit } from "../src/
 export { MailboxError, type Deposit } from "../src/lib/hax-mailbox-client.js";
 
 export type { Envelope, Identity, SignedCard, HaxPayload };
+import { createQuoteRound, compareQuoteRound, type QuoteRound } from "../src/lib/rfq-round.js";
+import type { RfqTerms } from "../src/lib/rfq.js";
+
 export type QuoteReply = Extract<HaxPayload, { kind: "quote_reply" }>;
 export type QuoteTerms = Pick<QuoteReply, "quotedAmount" | "quoteToken" | "validUntil">;
 export type MailboxOptions = { endpoint?: string };
@@ -69,8 +72,25 @@ export class HaxAgent {
     const now = Date.now();
     const ttl = ttlSeconds * 1000;
     if (!Number.isSafeInteger(ttl) || ttl <= 0 || ttl > MAX_TTL_MS) throw new Error("Envelope lifetime must be positive and at most 24 hours.");
-    const lifetime = payload.kind === "quote_reply" ? Math.min(ttl, payload.validUntil - now) : ttl;
+    const lifetime = (payload.kind === "quote_reply" || payload.kind === "rfq_offer") ? Math.min(ttl, payload.validUntil - now) : ttl;
     return sealEnvelope(this.#identity, verifyCard(recipient), payload, lifetime, now);
+  }
+
+  /** Bind a signed reply or decline to an absolute request deadline. */
+  sealUntil(recipient: SignedCard, payload: HaxPayload, deadline: number): Envelope {
+    const card = verifyCard(recipient);
+    const now = Date.now();
+    if (!Number.isSafeInteger(deadline) || deadline <= now || deadline - now > MAX_TTL_MS) throw new Error("Invalid envelope deadline.");
+    return sealEnvelope(this.#identity, card, payload, deadline - now, now);
+  }
+
+  requestQuotes(terms: RfqTerms, peers: SignedCard[], ttlSeconds = 300): QuoteRound {
+    return createQuoteRound(this.#identity.id, terms, peers, (peer, payload) => this.seal(peer, payload, ttlSeconds));
+  }
+
+  compareQuotes(round: QuoteRound, inbox: Envelope[], now = Date.now()) {
+    if (round.from !== this.#identity.id) throw new Error("This agent did not create the quote round.");
+    return compareQuoteRound(round, inbox, (env, peer, atTime) => openEnvelope(this.#identity, env, peer, atTime), now);
   }
 
   open(envelope: Envelope, sender: SignedCard): HaxPayload {
@@ -116,3 +136,6 @@ export class HaxAgent {
     return ackEnvelope(this.#endpoint, this.#identity, envelope);
   }
 }
+
+export { createQuoteRound, compareQuoteRound, type QuoteRound, type QuoteResult } from "../src/lib/rfq-round.js";
+export { checkedTerms, type RfqTerms, type Decline, type Offer, type DeclineCode } from "../src/lib/rfq.js";

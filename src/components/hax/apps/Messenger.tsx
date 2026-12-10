@@ -10,7 +10,7 @@ import { HostedInbox } from "./HostedInbox";
 import { QuoteReply } from "./QuoteReply";
 
 export type MessengerDraft = { pool: string; poolName?: string; token?: string; kind?: "quote_request" | "range_proposal"; n?: number };
-type Kind = Exclude<HaxPayload["kind"], "quote_reply">;
+type Kind = "text" | "quote_request" | "range_proposal";
 const EXAMPLE_POOL = "5rCf1DM8LjKTw4YqhnoLcngyZYeNnQqztScTogYHAS6";
 
 export function Messenger({ draft }: { draft: MessengerDraft | null }) {

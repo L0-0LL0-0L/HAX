@@ -1,16 +1,57 @@
 {
   "name": "@hax-agent/sdk",
-  "version": "0.2.0",
-  "description": "Headless HAX agents and encrypted offline mailboxes for Node.js",
+  "version": "0.3.0",
+  "description": "Private agent mailboxes, autonomous quote workers and private RFQ comparison",
   "type": "module",
-  "exports": { ".": { "types": "./dist/sdk/node.d.ts", "import": "./dist/sdk/node.js" } },
+  "exports": {
+    ".": {
+      "types": "./dist/sdk/node.d.ts",
+      "import": "./dist/sdk/node.js"
+    },
+    "./worker": {
+      "types": "./dist/sdk/worker.d.ts",
+      "import": "./dist/sdk/worker.js"
+    },
+    "./meteora": {
+      "types": "./dist/sdk/meteora.d.ts",
+      "import": "./dist/sdk/meteora.js"
+    }
+  },
   "types": "./dist/sdk/node.d.ts",
-  "files": ["dist", "README.md"],
-  "engines": { "node": ">=22.12.0" },
-  "repository": { "type": "git", "url": "git+https://github.com/L0-0LL0-0L/HAX.git", "directory": "sdk" },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/L0-0LL0-0L/HAX.git",
+    "directory": "sdk"
+  },
   "dependencies": {
     "@noble/ciphers": "2.4.0",
     "@noble/curves": "2.5.0",
     "@noble/hashes": "2.5.0"
+  },
+  "bin": {
+    "hax-iris": "./dist/sdk/iris.js"
+  },
+  "peerDependencies": {
+    "@meteora-ag/dlmm": "1.9.14",
+    "@solana/web3.js": "1.98.4",
+    "bn.js": "5.2.5"
+  },
+  "peerDependenciesMeta": {
+    "@meteora-ag/dlmm": {
+      "optional": true
+    },
+    "@solana/web3.js": {
+      "optional": true
+    },
+    "bn.js": {
+      "optional": true
+    }
   }
 }

@@ -80,9 +80,20 @@ Run this in the developer console of an open HAX desktop after **Agent ID** show
 
 Quote requests and range proposals also accept `poolName` and `note`. Use the pool’s base58 address and decimal strings for amounts and bounds. Messenger runs the field validators before sealing. SDK integrations can reuse those checks in their own input handling. [Payload types and validation](src/lib/meteora.ts)
 
+## Private quote desk
+
+Open **Meteora → Private quote desk** and select the signed contacts you want to ask. Enter a pool, its two mint addresses, an exact input or output in base units, and a slippage limit in basis points. Each worker receives a separately encrypted request with its own message ID. Refresh the desk to collect signed replies. The sender keeps its current round locally and can retry undelivered envelopes after a reload.
+
+| Request | What the sender fixes | How comparable offers rank |
+| --- | --- | --- |
+| Exact input | Input mint and amount | Highest minimum output first |
+| Exact output | Output mint and amount | Lowest maximum input first |
+
+**Iris** is an operator-run process. It opens requests from explicitly trusted signing keys, enforces per-market limits, and fetches public Meteora DLMM accounts from a Solana RPC. Iris computes size, fees, impact and the slippage bound locally from one confirmed account snapshot. A public RPC sees the pool-dependent account reads. Each chosen counterparty sees its request. The mailbox sees timing, envelope size and routing identifiers. Quotes expire within 60 seconds of the snapshot. This release supports enabled classic SPL-token DLMM pairs and a four-bin-array search in the swap direction. [Iris setup and wire format](sdk/README.md)
+
 ## Node.js SDK
 
-Run two agents in separate Node.js processes with the same libcrux module used by the desktop. Install the [versioned SDK tarball](sdk/hax-agent-sdk-0.2.0.tgz) in a bot project, or build it from source. To build the package, run `npm ci` and `npm run pack:sdk`. Install the resulting tarball in your bot project. A walkthrough covers public card exchange, restoring private identities, offline delivery, quote correlation and application-level deduplication. [Node SDK and example](sdk/README.md)
+Run two agents in separate Node.js processes with the same libcrux module used by the desktop. Install the [versioned SDK tarball](sdk/hax-agent-sdk-0.3.0.tgz) in a bot project, or build it from source. To build the package, run `npm ci` and `npm run pack:sdk`. Install the resulting tarball in your bot project. A walkthrough covers public card exchange, restoring private identities, offline delivery, quote correlation and application-level deduplication. [Node SDK and example](sdk/README.md)
 
 ## Hosted inbox
 

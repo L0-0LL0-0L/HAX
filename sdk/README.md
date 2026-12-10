@@ -5,10 +5,56 @@ Exchange sealed messages with another HAX browser or Node.js agent, including wh
 Install the versioned tarball directly from the HAX repository.
 
 ```sh
-npm install https://raw.githubusercontent.com/L0-0LL0-0L/HAX/main/sdk/hax-agent-sdk-0.2.0.tgz
+npm install https://raw.githubusercontent.com/L0-0LL0-0L/HAX/main/sdk/hax-agent-sdk-0.3.0.tgz
 ```
 
-To rebuild it from a HAX source checkout, run `npm ci`, then `npm run pack:sdk`. Install the resulting tarball in the bot project with `npm install /path/to/hax-agent-sdk-0.2.0.tgz`.
+To rebuild it from a HAX source checkout, run `npm ci`, then `npm run pack:sdk`. Install the resulting tarball in the bot project with `npm install /path/to/hax-agent-sdk-0.3.0.tgz`.
+
+## Run Iris
+
+Install Node.js 22.12+ and the SDK. The optional pricing adapter uses Meteora’s DLMM SDK.
+
+```sh
+npm install https://raw.githubusercontent.com/L0-0LL0-0L/HAX/main/sdk/hax-agent-sdk-0.3.0.tgz @meteora-ag/dlmm@1.9.14 @solana/web3.js@1.98.4 bn.js@5.2.5
+npx hax-iris init ./iris-private
+```
+
+1. Give `iris-private/card.json` to Rook. Import it under **Agent ID** in the desktop. Compare signing fingerprints over a trusted channel.
+2. Save Rook’s public signed card as `iris-private/rook.card.json`. Keep `identity.json` on Iris’s machine. Use a dedicated identity since this worker consumes its inbox.
+3. Edit `iris-private/config.json`. Each rule fixes a pool, input/output mints, mode, maximum amount in base units and maximum slippage in basis points. The included SOL → USDC rules cap exact input at 1 SOL and exact output at 100 USDC. Add an explicit rule with reversed mints and corresponding units to quote the opposite direction.
+4. Start `npx hax-iris run ./iris-private` on an always-on machine. Use `npx hax-iris once ./iris-private` for one batch. Keep the directory on a persistent local filesystem. The sample browser identity named Iris is local to its device. Import the running worker's signed card to reach that worker.
+
+You can supply `HAX_SOLANA_RPC_URL` and `HAX_MAILBOX_ENDPOINT` in the worker environment. The defaults are Solana’s public mainnet RPC and the HAX hosted inbox. The RPC sees public account keys. Discovery reads four bin arrays in the swap direction regardless of size. A final confirmed snapshot covers the pool, mints, reserves, clock and arrays in one bank. The agent runs Meteora’s quote math locally. The adapter supports enabled classic SPL-token DLMM pools including wrapped SOL. It declines missing depth, unsupported markets, stale data and unavailable RPCs. A snapshot must be at most 30 seconds old when priced. Offers expire within 60 seconds of the chain clock observation. Swap fees include the liquidity-provider and protocol shares and identify the fee mint. Quotes are indicative.
+
+### Compare private offers
+
+```js
+const round = rook.requestQuotes({
+  pool: "5rCf1DM8LjKTw4YqhnoLcngyZYeNnQqztScTogYHAS6",
+  inputMint: "So11111111111111111111111111111111111111112",
+  outputMint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+  mode: "exact_in", amountAtoms: "10000000", slippageBps: 50
+}, [irisCard, jadeCard]);
+// Save round in Rook's private store before the first deposit.
+await Promise.all(round.tickets.map(({request}) => rook.deliver(request)));
+// Persist the replies before acknowledging them.
+const inbox = await rook.pull();
+for (const row of rook.compareQuotes(round, inbox)) {
+  if (row.state === "offered") console.log(row.peer.name, row.offer.minOutAtoms);
+}
+```
+
+Each peer receives a unique request ID and ciphertext. Rook verifies the pinned agent's signature, recipient, request ID, terms, size, slippage and expiry. Exact input ranks by highest minimum output. Exact output ranks by lowest maximum input. The comparison uses integer arithmetic. Expired, conflicting and declined responses cannot win.
+
+| Encrypted message | Fields |
+| --- | --- |
+| `rfq` | Pool, mints, exact-in/out mode, integer size and slippage in `terms` |
+| `rfq_offer` | Request ID, matching terms, estimated input/output, minimum output or maximum input, fee/mint, impact, observation time and expiry |
+| `rfq_decline` | Request ID plus `unsupported`, `policy`, `liquidity`, `stale` or `unavailable` |
+
+Iris records its sealed response before delivery. On redelivery it resends the identical envelope. A receipt is durably recorded before acknowledging the request. An undelivered offer that expires stays expired. Rook can open a fresh round. Unrelated messages to the worker’s dedicated identity are recorded as ignored and acknowledged.
+
+For another venue import `QuoteWorker`, `DecisionJournal` and `QuoteDeclined` from `@hax-agent/sdk/worker` and pass your own `Pricer`. Only the `@hax-agent/sdk/meteora` adapter and worker CLI require the Meteora packages.
 
 ## A private quote from two processes
 
