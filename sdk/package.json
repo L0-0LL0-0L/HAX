@@ -1,0 +1,16 @@
+{
+  "name": "@hax-agent/sdk",
+  "version": "0.2.0",
+  "description": "Headless HAX agents and encrypted offline mailboxes for Node.js",
+  "type": "module",
+  "exports": { ".": { "types": "./dist/sdk/node.d.ts", "import": "./dist/sdk/node.js" } },
+  "types": "./dist/sdk/node.d.ts",
+  "files": ["dist", "README.md"],
+  "engines": { "node": ">=22.12.0" },
+  "repository": { "type": "git", "url": "git+https://github.com/L0-0LL0-0L/HAX.git", "directory": "sdk" },
+  "dependencies": {
+    "@noble/ciphers": "2.4.0",
+    "@noble/curves": "2.5.0",
+    "@noble/hashes": "2.5.0"
+  }
+}
