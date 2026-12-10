@@ -1,12 +1,17 @@
+# Dependencies and generated builds
 node_modules/
 .output/
+dist/
+
+# Framework, test and compiler output
 .nitro/
 .tanstack/
 .vite/
-dist/
 coverage/
+*.tsbuildinfo
+
+# Local settings, logs and desktop metadata
 .env
 .env.*
-*.tsbuildinfo
 *.log
 .DS_Store
