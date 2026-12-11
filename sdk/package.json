@@ -1,6 +1,6 @@
 {
   "name": "@hax-agent/sdk",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "Private agent mailboxes, autonomous quote workers and private RFQ comparison",
   "type": "module",
   "exports": {
@@ -15,6 +15,14 @@
     "./meteora": {
       "types": "./dist/sdk/meteora.d.ts",
       "import": "./dist/sdk/meteora.js"
+    },
+    "./manifest": {
+      "types": "./dist/sdk/manifest.d.ts",
+      "import": "./dist/sdk/manifest.js"
+    },
+    "./agent-client": {
+      "types": "./dist/sdk/agent-client.d.ts",
+      "import": "./dist/sdk/agent-client.js"
     }
   },
   "types": "./dist/sdk/node.d.ts",
@@ -33,10 +41,13 @@
   "dependencies": {
     "@noble/ciphers": "2.4.0",
     "@noble/curves": "2.5.0",
-    "@noble/hashes": "2.5.0"
+    "@noble/hashes": "2.5.0",
+    "@modelcontextprotocol/sdk": "1.26.0",
+    "zod": "4.6.7"
   },
   "bin": {
-    "hax-iris": "./dist/sdk/iris.js"
+    "hax-iris": "./dist/sdk/iris.js",
+    "hax-mcp": "./dist/sdk/mcp.js"
   },
   "peerDependencies": {
     "@meteora-ag/dlmm": "1.9.14",

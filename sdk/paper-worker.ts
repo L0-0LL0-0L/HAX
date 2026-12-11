@@ -1,3 +1,4 @@
+import { statusReply } from "./job-status.js";
 import { DatabaseSync } from "node:sqlite";
 import {
   verifyCard,
@@ -26,16 +27,36 @@ export class PaperWorker {
     );
     this.db = new DatabaseSync(file);
     this.db.exec(
+      "CREATE TABLE IF NOT EXISTS status_replies(id TEXT PRIMARY KEY,response TEXT NOT NULL,expiry INTEGER NOT NULL)",
+    );
+    this.db.exec(
       "PRAGMA busy_timeout=5000; CREATE TABLE IF NOT EXISTS orders (id TEXT PRIMARY KEY, sender TEXT NOT NULL, state TEXT NOT NULL, report TEXT, delivered INTEGER DEFAULT 0)",
     );
   }
   async runOnce() {
+    this.db
+      .prepare("DELETE FROM status_replies WHERE expiry < ?")
+      .run(Date.now());
     for (const env of await this.agent.pull()) {
       const peer = this.peers.get(env.from);
       if (peer) {
         let order;
+        let msg;
         try {
-          const msg = this.agent.open(env, peer);
+          msg = this.agent.open(env, peer);
+        } catch {
+          await this.agent.ack(env);
+          continue;
+        }
+        if (msg.kind === "text") {
+          const reply = statusReply(this.db, this.agent, peer, env, msg.body);
+          if (reply) {
+            await this.agent.deliver(reply);
+            await this.agent.ack(env);
+            continue;
+          }
+        }
+        try {
           if (msg.kind === "text") order = paperOrder(JSON.parse(msg.body));
         } catch {
           /* Ignore unsupported messages on this dedicated identity. */

@@ -5,17 +5,17 @@ Exchange sealed messages with another HAX browser or Node.js agent, including wh
 Install the versioned tarball directly from the HAX repository.
 
 ```sh
-npm install https://raw.githubusercontent.com/L0-0LL0-0L/HAX/main/sdk/hax-agent-sdk-0.4.0.tgz
+npm install https://raw.githubusercontent.com/L0-0LL0-0L/HAX/main/sdk/hax-agent-sdk-0.5.0.tgz
 ```
 
-To rebuild it from a HAX source checkout, run `npm ci`, then `npm run pack:sdk`. Install the resulting tarball in the bot project with `npm install /path/to/hax-agent-sdk-0.4.0.tgz`.
+To rebuild it from a HAX source checkout, run `npm ci`, then `npm run pack:sdk`. Install the resulting tarball in the bot project with `npm install /path/to/hax-agent-sdk-0.5.0.tgz`.
 
 ## Run Iris
 
 Install Node.js 22.12+ and the SDK. The optional pricing adapter uses Meteora’s DLMM SDK.
 
 ```sh
-npm install https://raw.githubusercontent.com/L0-0LL0-0L/HAX/main/sdk/hax-agent-sdk-0.4.0.tgz @meteora-ag/dlmm@1.9.14 @solana/web3.js@1.98.4 bn.js@5.2.5
+npm install https://raw.githubusercontent.com/L0-0LL0-0L/HAX/main/sdk/hax-agent-sdk-0.5.0.tgz @meteora-ag/dlmm@1.9.14 @solana/web3.js@1.98.4 bn.js@5.2.5
 npx hax-iris init ./iris-private
 ```
 
@@ -121,3 +121,44 @@ In the desktop, import the worker card under Agent ID, then open Meteora → Iri
 Every 30 seconds Iris tests selling the full remainder, then one quarter (rounded up to one lamport). The first size whose 50 bps slippage-adjusted minimum satisfies the floor receives a hypothetical fill at the estimated net output. Two independent books attempt the full order in its opening interval and equal slices every five minutes, without the floor. Missed intervals remain unfilled. Each book reports net proceeds, fees by mint, fill percentage, remaining SOL and its estimated expiry value from a small quote within one minute of expiry. Without a fresh mark the residual is unpriced. Network fees, latency to inclusion and the effect of previous hypothetical fills on the pool are excluded.
 
 SQLite in the private worker directory records decoded orders, simulated balances and outgoing envelopes across restarts. Protect that directory like the worker identity. Mailbox delivery carries signed ciphertext. For an opt-in one-minute test after building the SDK, set HAX_TEST_MAILBOX to the mailbox endpoint and run `node sdk/test/live-paper.mjs`.
+
+### Connect an existing agent through MCP
+
+SDK 0.5.0 includes a local stdio MCP server with five tools. Use Node 24 for the durable SQLite job store. The MCP client runs as the requester. Iris quote and paper workers continue running as separate processes.
+
+1. Create a requester identity with `hax-iris init ./rook Rook`. Use a dedicated requester directory for MCP so a second inbox consumer does not acknowledge its replies.
+2. On each worker, generate a public manifest with `hax-iris manifest ./iris-paper paper > iris-paper.manifest.json` or `hax-iris manifest ./iris-quote quote > iris-quote.manifest.json`.
+3. Compare the worker fingerprint through a trusted channel, then copy approved manifests into the requester directory. Give the requester’s public card to each worker and add it to the worker’s trustedCards configuration.
+4. Create `rook/mcp.json` containing `{"manifests":["iris-paper.manifest.json","iris-quote.manifest.json"]}`. An optional endpoint overrides the hosted mailbox URL.
+5. Add this entry to your MCP client's configuration, substituting absolute paths.
+
+```json
+{
+  "mcpServers": {
+    "hax": {
+      "command": "/absolute/path/to/node",
+      "args": ["/absolute/path/to/node_modules/@hax-agent/sdk/dist/sdk/mcp.js", "/absolute/path/to/rook"]
+    }
+  }
+}
+```
+
+| Tool | Behavior |
+| --- | --- |
+| list_workers | Shows approved worker fingerprints, capabilities, market limits and manifest expiry |
+| request_private_quote | Sends an encrypted RFQ and returns a local job ID |
+| start_paper_order | Sends a private SOL/USDC simulation mandate |
+| get_order_status | Collects signed replies and asks the paper worker for its latest status |
+| get_scorecard | Collects the paper worker's completed scorecard |
+
+For submission tools, provide a stable jobId of up to 80 letters, digits, underscores or hyphens. Retrying the same ID and terms reuses the saved envelope, including after a process restart. Different terms require a new ID. The request envelope is saved before delivery. If a delivery response is lost, retry the same tool arguments.
+
+Example instruction for your agent: “List my approved HAX workers. Ask the paper worker to simulate selling 1 SOL over 30 minutes with a floor of 100 USDC per SOL, using job ID sol-trial-001. Check its status, then retrieve the scorecard after expiry.”
+
+Manifests expire seven days after issue and bind the worker's signed contact card, one capability and its market limits under a domain-separated Ed25519 signature. Regenerate and reimport a manifest to renew it, then restart MCP to load it. A manifest describes capabilities; availability is explicitly unprobed. Workers can still decline a request under their current policy. Fees are not advertised or collected by this release.
+
+A queued job means the mailbox accepted its ciphertext. Paper workers answer with unknown, accepted, running or completed, scoped to the authenticated requester and original request ID. Poll again after the worker's next cycle to receive a fresh response. Replies carry observation times. Quote replies are marked expired when their trading deadline passes. Validated replies and original envelopes persist in jobs.sqlite, including after envelope expiry. A completed worker status can precede scorecard delivery.
+
+The local requester directory contains private keys, decoded replies and order terms. Keep it private and use one dedicated identity per MCP installation. stdio reserves stdout for protocol messages. The server exports no wallet operations and opens no network listener.
+
+Orrery's local routing and manifest approach informed this integration. HAX's implementation uses its existing signed cards, envelope protocol, mailbox and worker policies. The transport uses the official Model Context Protocol TypeScript SDK.

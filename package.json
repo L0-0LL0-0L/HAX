@@ -27,6 +27,7 @@
     "test:mailbox": "npm run build:sdk && node sdk/test/offline.mjs"
   },
   "dependencies": {
+    "@modelcontextprotocol/sdk": "1.26.0",
     "@noble/ciphers": "2.4.0",
     "@noble/curves": "2.5.0",
     "@noble/hashes": "2.5.0",
