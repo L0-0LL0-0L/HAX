@@ -1,9 +1,10 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
+import { safeTradeError } from "./mainnet-trade-errors";
 const terms = z.object({ owner:z.string().min(32).max(44), side:z.enum(["SOL_TO_USDC","USDC_TO_SOL"]), amountAtoms:z.string().max(20), slippageBps:z.number().int().min(1).max(100) });
 export const prepareTrade = createServerFn({method:"POST"}).inputValidator(d=>terms.parse(d)).handler(async({data})=> {
   const {prepareMainnetTrade} = await import("./mainnet-trade.server");
-  try { return await prepareMainnetTrade(data); } catch(e) { throw Error(e instanceof Error && !/https?:|api.key|api-key/i.test(e.message) ? e.message : "Mainnet RPC unavailable. Please retry."); }
+  try { return await prepareMainnetTrade(data); } catch(e) { throw Error(safeTradeError(e)); }
 });
 export const broadcastTrade = createServerFn({method:"POST"}).inputValidator(d=>terms.extend({minOutAtoms:z.string().max(20),signedTransaction:z.string().max(1800)}).parse(d)).handler(async({data})=> {
   const {broadcastMainnetTrade} = await import("./mainnet-trade.server");
