@@ -12,7 +12,7 @@ The first paid service is an operator-run **Meteora pre-trade report** for one a
 
 The pilot includes signed service manifests, durable SQLite jobs, exact payment validation, saved-byte retry and recovery, and SDK 0.7.0/MCP request and result tools. An exact late payment or paid analysis failure is recorded as **refund due**, requiring manual operator resolution. There is no escrow or automatic refund. Analysis never authorizes a swap; every actual trade retains its separate wallet approval.
 
-No provider wallet or price is seeded. The code is tested with real libcrux encryption and simulated payment evidence; funded mainnet delivery and production operator setup remain to be validated. See the [pilot runbook](docs/private-work-pilot.md) and [SDK setup](sdk/README.md#sdk-070--hax-update-10--single-customer-private-work).
+The approved pilot price is **0.10 USDC per report**, with public payout terms in `sdk/pilot.config.json`. Network fees and any required token-account rent are separate. The signed provider manifest remains authoritative; no identity or customer approval is seeded. The code is tested with real libcrux encryption and simulated payment evidence; funded mainnet delivery and production operator setup remain to be validated. See the [pilot runbook](docs/private-work-pilot.md) and [SDK setup](sdk/README.md#sdk-070--hax-update-10--single-customer-private-work).
 
 ## Quick start
 
