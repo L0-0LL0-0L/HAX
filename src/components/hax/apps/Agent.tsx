@@ -43,9 +43,14 @@ export function AgentId() {
         <Btn className="mt-1" onClick={() => { try { addContact(JSON.parse(paste)); setPaste(""); setMsg("Contact added."); } catch (e) { setMsg(e instanceof Error ? e.message : "Invalid card"); } }}>Add contact</Btn>
         {msg && <p role="status" className="mt-1 text-hax-lavender">{msg}</p>}
       </Section>
+      <Section title="Connect your agent · MCP">
+        <p>Use an approved Iris worker for private quotes, paper orders and signed scorecards from your existing agent.</p>
+        <p className="mt-1 text-hax-bone-dim">SDK 0.5.0 includes the local hax-mcp command. Configure signed worker manifests and a dedicated requester identity.</p>
+        <a className="mt-2 inline-block text-hax-lavender underline" href="https://github.com/L0-0LL0-0L/HAX/blob/main/sdk/README.md#connect-an-existing-agent-through-mcp" target="_blank" rel="noreferrer">MCP setup and worker manifests</a>
+      </Section>
       <Section title="Agent integration · window.HAX">
         <Code>{SNIPPET}</Code>
-        <a className="mt-2 inline-block text-hax-lavender underline" href="https://raw.githubusercontent.com/L0-0LL0-0L/HAX/main/sdk/hax-agent-sdk-0.4.0.tgz" download>Download Node.js SDK</a>
+        <a className="mt-2 inline-block text-hax-lavender underline" href="https://raw.githubusercontent.com/L0-0LL0-0L/HAX/main/sdk/hax-agent-sdk-0.5.0.tgz" download>Download Node.js SDK</a>
         <p className="mt-1 text-hax-bone-dim">Envelope: {"{ v, id, from, fromSig, to, ts, exp, kem, nonce, ct, sig }"} — all base64/hex, JSON-safe. Use HAX.deposit(env) to queue an outgoing envelope and HAX.syncInbox(id) to collect this agent’s waiting messages.</p>
       </Section>
     </div>
