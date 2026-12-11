@@ -9,7 +9,11 @@ export function mainnetConnection() {
   const endpoint = process.env["HAX_SOLANA_RPC_URL"] || "https://api.mainnet-beta.solana.com";
   if (new URL(endpoint).protocol !== "https:") throw Error("Mainnet RPC must use HTTPS.");
   return new Connection(endpoint, { commitment: "confirmed", disableRetryOnRateLimit: true,
-    fetch: (url, init) => fetch(url, { ...init, signal: AbortSignal.timeout(15000), redirect: "error" }) });
+    fetch: async (url, init) => {
+      const res = await fetch(url, { ...init, signal: AbortSignal.timeout(15000), redirect: "manual" });
+      if (res.type === "opaqueredirect" || (res.status >= 300 && res.status < 400)) throw Error("Mainnet RPC redirect refused.");
+      return res;
+    } });
 }
 async function requireMainnet(c: Connection) {
   if (await c.getGenesisHash() !== MAINNET_GENESIS) throw Error("RPC is not Solana mainnet.");
