@@ -17,6 +17,7 @@ const K_RELAY = "hax.relay.v1";
 const OUTGOING_QUOTE = "hax.outgoing-quote.v1:";
 const HOSTED_RECORD = "hax.inbox.hosted.v1:";
 const K_DELIV = "hax.deliveries.v1";
+const K_SENT = "hax.sent.v1";
 
 export type Delivery = { key: string; via: "link" | "mailbox"; to: string; status: "queued" | "sent" | Receipt["result"] | "failed"; reason?: string; at: number };
 
@@ -29,8 +30,9 @@ type Snapshot = {
   relay: Relay | null;
   deliveries: Record<string, Delivery>;
   tick: number;
+  sent: Record<string, { from: string; to: string; exp: number; payload: HaxPayload }>;
 };
-let snap: Snapshot = { ready: false, error: null, provider: null, identities: [], contacts: [], relay: null, deliveries: {}, tick: 0 };
+let snap: Snapshot = { ready: false, error: null, provider: null, identities: [], contacts: [], relay: null, deliveries: {}, tick: 0, sent: {} };
 const subs = new Set<() => void>();
 export const emit = () => {
   snap = { ...snap, tick: snap.tick + 1 };
@@ -85,6 +87,7 @@ export async function initStore() {
     } catch { /* An unreadable local record must not prevent the desktop from starting. */ }
   }
   snap = { ...snap, ready: true, provider: kemProvider(), identities: ids, contacts, relay, deliveries: readJson(K_DELIV, {}) };
+  snap.sent = readJson(K_SENT, {});
   emit();
   exposeApi();
 }
@@ -151,6 +154,8 @@ export function sendSealed(fromId: string, toId: string, payload: HaxPayload, tt
   if (!snap.relay) throw new Error("Relay not ready.");
   const env = sealFor(fromId, toId, payload, ttlMs);
   const receipt = snap.relay.submit(env);
+  snap.sent = { ...snap.sent, [env.id]: { from: env.from, to: env.to, exp: env.exp, payload } };
+  localStorage.setItem(K_SENT, JSON.stringify(snap.sent));
   if (payload.kind === "quote_request" && receipt.result === "accepted") {
     localStorage.setItem(OUTGOING_QUOTE + receipt.key, String(env.exp));
   }

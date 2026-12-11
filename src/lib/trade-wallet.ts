@@ -1,3 +1,4 @@
+import type { QuoteHandoff } from "./quote-handoff";
 import { Buffer } from "buffer";
 import type { PublicKey, Transaction } from "@solana/web3.js";
 import { decodeTransaction, signatureText, validateTradeTransaction, type TradePreview } from "./mainnet-trade";
@@ -10,7 +11,7 @@ export type TradeWallet = {
   on?(event: string, cb: () => void): void;
   removeListener?(event: string, cb: () => void): void;
 };
-export type PendingTrade = { preview: TradePreview; signature: string; signedTransaction: string; state: "pending" | "confirmed" | "finalized" | "failed" | "expired"; savedAt: number };
+export type PendingTrade = { preview: TradePreview; signature: string; signedTransaction: string; state: "pending" | "confirmed" | "finalized" | "failed" | "expired"; savedAt: number; provenance?: QuoteHandoff };
 export const PENDING_TRADE_KEY = "hax.mainnet.pending.v1";
 export const TRADE_HISTORY_KEY = "hax.mainnet.history.v1";
 export function walletProvider(name: "Phantom" | "Solflare"): TradeWallet {
@@ -26,9 +27,10 @@ export function loadPending(): PendingTrade | null {
   if (!p.signature || !p.signedTransaction || !p.preview?.owner) throw Error("Saved trade is unreadable. Do not place another trade until you check your wallet history.");
   return p;
 }
-export async function signReviewedTrade(wallet: TradeWallet, preview: TradePreview): Promise<PendingTrade> {
+export async function signReviewedTrade(wallet: TradeWallet, preview: TradePreview, guard: () => void = () => {}): Promise<PendingTrade> {
   if (wallet.publicKey?.toBase58() !== preview.owner) throw Error("Wallet changed. Prepare a new quote.");
   if (Date.now() >= preview.expiresAt) throw Error("Quote expired. Prepare a new quote.");
+  guard();
   const tx = decodeTransaction(preview.transaction);
   validateTradeTransaction(tx, preview);
   const expectedMessage = tx.serializeMessage().toString("base64");
@@ -36,6 +38,7 @@ export async function signReviewedTrade(wallet: TradeWallet, preview: TradePrevi
   if (signed.serializeMessage().toString("base64") !== expectedMessage) throw Error("Wallet changed the reviewed transaction. Nothing was submitted.");
   if (!signed.signature || !signed.verifySignatures()) throw Error("Wallet did not return a valid signature.");
   if (Date.now() >= preview.expiresAt) throw Error("Quote expired during approval. Nothing was submitted. Prepare a fresh quote.");
+  guard();
   return { preview, signature:signatureText(signed.signature), signedTransaction:Buffer.from(signed.serialize()).toString("base64"), state:"pending", savedAt:Date.now() };
 }
 export function persistPending(p: PendingTrade) {
