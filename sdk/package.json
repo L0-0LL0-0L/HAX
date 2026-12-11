@@ -1,7 +1,7 @@
 {
   "name": "@hax-agent/sdk",
-  "version": "0.6.0",
-  "description": "Private agent mailboxes, autonomous quote workers and private RFQ comparison",
+  "version": "0.7.0",
+  "description": "Private HAX worker routing and fixed-price pre-trade reports; operator-run, no wallet tools",
   "type": "module",
   "exports": {
     ".": {
@@ -23,6 +23,18 @@
     "./agent-client": {
       "types": "./dist/sdk/agent-client.d.ts",
       "import": "./dist/sdk/agent-client.js"
+    },
+    "./service": {
+      "types": "./dist/sdk/service.d.ts",
+      "import": "./dist/sdk/service.js"
+    },
+    "./service-client": {
+      "types": "./dist/sdk/service-client.d.ts",
+      "import": "./dist/sdk/service-client.js"
+    },
+    "./service-worker": {
+      "types": "./dist/sdk/service-worker.d.ts",
+      "import": "./dist/sdk/service-worker.js"
     }
   },
   "types": "./dist/sdk/node.d.ts",
@@ -43,11 +55,13 @@
     "@noble/curves": "2.5.0",
     "@noble/hashes": "2.5.0",
     "@modelcontextprotocol/sdk": "1.26.0",
-    "zod": "4.6.7"
+    "zod": "4.6.7",
+    "buffer": "6.0.3"
   },
   "bin": {
     "hax-iris": "./dist/sdk/iris.js",
-    "hax-mcp": "./dist/sdk/mcp.js"
+    "hax-mcp": "./dist/sdk/mcp.js",
+    "hax-service": "./dist/sdk/service-cli.js"
   },
   "peerDependencies": {
     "@meteora-ag/dlmm": "1.9.14",

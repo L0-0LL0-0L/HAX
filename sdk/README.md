@@ -5,17 +5,17 @@ Exchange sealed messages with another HAX browser or Node.js agent, including wh
 Install the versioned tarball directly from the HAX repository.
 
 ```sh
-npm install https://raw.githubusercontent.com/L0-0LL0-0L/HAX/main/sdk/hax-agent-sdk-0.5.0.tgz
+npm install https://raw.githubusercontent.com/L0-0LL0-0L/HAX/main/sdk/hax-agent-sdk-0.7.0.tgz
 ```
 
-To rebuild it from a HAX source checkout, run `npm ci`, then `npm run pack:sdk`. Install the resulting tarball in the bot project with `npm install /path/to/hax-agent-sdk-0.5.0.tgz`.
+To rebuild it from a HAX source checkout, run `npm ci`, then `npm run pack:sdk`. Install the resulting tarball in the bot project with `npm install /path/to/hax-agent-sdk-0.7.0.tgz`.
 
 ## Run Iris
 
 Install Node.js 22.12+ and the SDK. The optional pricing adapter uses Meteora’s DLMM SDK.
 
 ```sh
-npm install https://raw.githubusercontent.com/L0-0LL0-0L/HAX/main/sdk/hax-agent-sdk-0.5.0.tgz @meteora-ag/dlmm@1.9.14 @solana/web3.js@1.98.4 bn.js@5.2.5
+npm install https://raw.githubusercontent.com/L0-0LL0-0L/HAX/main/sdk/hax-agent-sdk-0.7.0.tgz @meteora-ag/dlmm@1.9.14 @solana/web3.js@1.98.4 bn.js@5.2.5
 npx hax-iris init ./iris-private
 ```
 
@@ -124,7 +124,7 @@ SQLite in the private worker directory records decoded orders, simulated balance
 
 ### Connect an existing agent through MCP
 
-SDK 0.6.0 includes a local stdio MCP server with seven tools. Use Node 24 for the durable SQLite job store. The MCP client runs as the requester. Iris quote and paper workers continue running as separate processes.
+SDK 0.5.0 includes a local stdio MCP server with five tools. Use Node 24 for the durable SQLite job store. The MCP client runs as the requester. Iris quote and paper workers continue running as separate processes.
 
 1. Create a requester identity with `hax-iris init ./rook Rook`. Use a dedicated requester directory for MCP so a second inbox consumer does not acknowledge its replies.
 2. On each worker, generate a public manifest with `hax-iris manifest ./iris-paper paper > iris-paper.manifest.json` or `hax-iris manifest ./iris-quote quote > iris-quote.manifest.json`.
@@ -155,7 +155,7 @@ For submission tools, provide a stable jobId of up to 80 letters, digits, unders
 
 Example instruction for your agent: “List my approved HAX workers. Ask the paper worker to simulate selling 1 SOL over 30 minutes with a floor of 100 USDC per SOL, using job ID sol-trial-001. Check its status, then retrieve the scorecard after expiry.”
 
-Manifests expire seven days after issue and bind the worker's signed contact card, one capability and its market limits under a domain-separated Ed25519 signature. Regenerate and reimport a manifest to renew it, then restart MCP to load it. A manifest describes capabilities; availability starts unprobed and changes only after authenticated health checks. Workers can still decline a request under their current policy. Fees are not advertised or collected by this release.
+Manifests expire seven days after issue and bind the worker's signed contact card, one capability and its market limits under a domain-separated Ed25519 signature. Regenerate and reimport a manifest to renew it, then restart MCP to load it. A manifest describes capabilities; availability is explicitly unprobed. Workers can still decline a request under their current policy. Fees are not advertised or collected by this release.
 
 A queued job means the mailbox accepted its ciphertext. Paper workers answer with unknown, accepted, running or completed, scoped to the authenticated requester and original request ID. Poll again after the worker's next cycle to receive a fresh response. Replies carry observation times. Quote replies are marked expired when their trading deadline passes. Validated replies and original envelopes persist in jobs.sqlite, including after envelope expiry. A completed worker status can precede scorecard delivery.
 
@@ -165,9 +165,9 @@ Orrery's local routing and manifest approach informed this integration. HAX's im
 
 ## SDK 0.6.0: private observed worker routing
 
-This release adds shared HAX-WORKER/1 verification, encrypted health and local routing. Install `sdk/hax-agent-sdk-0.6.0.tgz` from this repository or the first-party download; this is not a claim of an npm registry publication.
+This hosting release adds shared HAX-WORKER/1 verification, encrypted health and local routing. The upstream repository is synced separately; use the first-party `hax-agent-sdk-0.6.0.tgz` download for this revision, not an assumed published npm version.
 
-Build from the repository root with `npm run build:sdk`; run `npm run test:sdk`. Install the downloaded tarball with Node 24 and the exact optional Meteora peer dependencies above. Run `hax-mcp <requester-directory>` as an operator-run **stdio** process. Iris quote/paper workers also remain operator-run; none are hosted always-on jobs.
+Build from this hosting source: `bunx tsc -p sdk/tsconfig.json && node sdk/assets.mjs`; run `cd sdk && bun run test`. Install the downloaded tarball with Node 24 and the exact optional Meteora peer dependencies above. Run `hax-mcp <requester-directory>` as an operator-run **stdio** process. Iris quote/paper workers also remain operator-run; none are hosted always-on jobs.
 
 Keep the existing `mcp.json` approved manifest paths and requester identity setup. Each manifest must be explicitly approved after out-of-band fingerprint comparison. Quote routing excludes expired manifests and checks market, native integer size, direction and slippage before each attempt. No discovery auto-trusts a worker.
 
@@ -176,9 +176,9 @@ Additional tools (the original five are preserved):
 - `probe_workers({jobId,workers:[fingerprint,...]})`: returns one durable health job per worker. Poll each returned `jobId` with `get_order_status`. States are checking, responsive recently or timed out. The initial list is unprobed. Recent response is **not guaranteed online**, and mailbox acceptance is not health evidence.
 - `route_private_quote({jobId,workers:[up to 3 fingerprints],routing:"fastest"|"reliable",timeoutMs:15000,pool,inputMint,outputMint,mode,amountAtoms,slippageBps,cancel:false})`: creates ciphertext tickets before delivery. Poll `get_order_status` to progress timeout/decline/expired-offer fallback; no background scheduler runs. Unobserved workers tie by fingerprint after observed workers. Local requester-scoped observed latency/reply ratio informs selection; no global reputation or profit claims. Repeating identical arguments retries the saved request ID, never replaces ciphertext. Different terms require a new job ID. Use the same arguments with `cancel:true` to stop new dispatch. Already delivered requests cannot be recalled.
 
-`jobs.sqlite` records route specs, encrypted outbox tickets, attempts/reasons and authenticated inbox before ACK, plus at most 200 observed history rows. Protect the requester directory: keys and decoded private terms are local. Use one identity per SQLite store/inbox consumer. Restart then poll status or repeat identical tool arguments to resume. Malformed saved routes fail closed. Responses remain indicative and are ranked by validated fresh bounds; no remote transaction bytes enter the wallet desk.
+A still-valid offered quote from any attempted worker stops additional fallback, even if it arrives late while a later worker is pending. Local response latency uses the **first inbox collection time** minus the actual dispatch attempt, not sealed time or the remote `observedAt` market snapshot. Repeated polls/restarts do not inflate RTT. SQLite upgrades add nullable `inbox.receivedAt` and `jobs.dispatchedAt` without replacing existing ciphertext or jobs; legacy receipt times and prior unverified RTT remain unknown (old RTT is cleared, other history is retained).
 
-Latency uses the first local receipt time minus actual dispatch time, including delayed fallback legs. Polling and restarts preserve that sample; remote market observation timestamps are freshness evidence only. A valid late reply from any attempted worker stops further fallback.
+`jobs.sqlite` records route specs, encrypted outbox tickets, attempts/reasons and authenticated inbox before ACK, plus at most 200 observed history rows. Protect the requester directory: keys and decoded private terms are local. Use one identity per SQLite store/inbox consumer. Restart then poll status or repeat identical tool arguments to resume. Malformed saved routes fail closed. Responses remain indicative and are ranked by validated fresh bounds; no remote transaction bytes enter the wallet desk.
 
 ### Encrypted health wire protocol
 
@@ -188,6 +188,80 @@ Request HAX payload: `{kind:"text",body:JSON.stringify({kind:"worker_health_requ
 
 The browser permits only fresh verified exact-in quotes for its supported SOL/USDC DLMM pool, at release size/slippage limits. Reference provenance stays local (requester, worker fingerprint, request ID, offer terms/minimum/expiry). It never forwards private terms in URLs or copies worker transaction bytes. A fresh server prepare+simulation is mandatory. If the executable minimum deteriorates, acknowledge that **exact preview** before individually approving in your wallet. Input/preview/wallet changes invalidate acknowledgement. An expired source requires a new offer or explicitly switching to independent manual trade. Pending signed transactions remain locked. MCP has no wallet signing/submission tools, no service fees and no funded execution fallback.
 
-### Repeat the mailbox routing integration
 
-After `npm run build:sdk`, set `HAX_TEST_MAILBOX` to an endpoint you operate and run `node sdk/test/live-routing.mjs` from the repository root. It creates disposable identities, leaves the first worker offline and checks signed fallback replies, restart-stable IDs and health responses. Prices are deterministic fixtures; this test proves mailbox routing, not live market pricing or funded execution. No wallet is used.
+## SDK 0.7.0 / HAX Update 1.0 — single-customer private work
+
+Use the **first-party archive** `/sdk/hax-agent-sdk-0.7.0.tgz`; an npm-registry release is not assumed. Node 24 is recommended for private SQLite (minimum Node 22.12). Install the archive and exact peers in an operator-controlled directory:
+
+```sh
+mkdir hax-report-operator && cd hax-report-operator
+npm init -y
+npm install /absolute/path/to/hax-agent-sdk-0.7.0.tgz @meteora-ag/dlmm@1.9.14 @solana/web3.js@1.98.4 bn.js@5.2.5
+umask 077
+npx hax-service init ./provider
+# Set your OWN PUBLIC payout wallet and fee atoms in these two public variables.
+# No defaults or fabricated provider/payout/price are supplied.
+npx hax-service publish ./provider "$PUBLIC_PAYOUT_WALLET" "$USDC_FEE_ATOMS"
+# Browser Agent ID -> Copy signed card; save ONLY that public card in customer.card.json.
+npx hax-service trust ./provider ./customer.card.json
+# Securely configure HAX_SOLANA_RPC_URL in the operator environment (HTTPS mainnet).
+# Optional HAX_MAILBOX_URL is a trusted HTTPS hosted /api/mailbox endpoint.
+npx hax-service once ./provider
+npx hax-service run ./provider
+```
+
+`init` refuses to overwrite an existing identity. `trust` pins one customer; changing customer does not grant access to prior jobs. Public `provider/manifest.json` is the only file to share besides `card.json`; **never share identity.json, private SQLite, environment credentials or key files**. Keep this process running on your own machine. No hosted always-on worker, service wallet, auto-spending, LLM or delegated signing exists. The public payout and price are still pending real operator configuration in the HAX app.
+
+### One browser customer walkthrough
+
+1. Use a dedicated browser profile whose local HAX identity you will retain. Export its public signed card through Agent ID and give it to the operator as above. Verify the provider fingerprint/payout out of band.
+2. Open Meteora → Private work. Choose that customer, paste `manifest.json`, import, review full hash/identity/fee/payout/expiry and **Approve exact provider & fee**. Approval pins one full manifest hash per requester. A changed fee, payout or renewal requires new approval.
+3. Connect your own Phantom/Solflare extension. Configure proposed SOL base units, slippage bps, required USDC minimum, maximum impact bps and maximum pool fee atoms (reported in its actual input/output mint). Request an encrypted invoice. Requests/job ID/ciphertext are saved before mailbox delivery; retry/check uses the original request.
+4. Run `hax-service once ./provider` (or leave `run` active). Refresh private work to collect the signed encrypted invoice bound to your job/original envelope/terms and exact approved fee.
+5. **Testing in this release is unfunded only.** Funded mainnet delivery has not been validated. A real payment, only after separate human review/authorization outside automated tests, requires Prepare invoice payment, review USDC payout and SOL network fee/rent, acknowledge public direct-payment and provider non-delivery risk, then separately approve the service payment in your wallet. Direct payment has no escrow or automatic refund protection.
+6. Signed bytes/signature are saved **before** any broadcaster call. After reload, use Reconcile saved payment. Delivery uncertainty never unlocks another approval. Retry same payment bytes, never create a replacement payment until definitive failure/expiry. A failed chain transaction may still consume network fees. Web Locks serialize approvals and reconciliation across tabs in this browser profile; different devices/profiles do not share this barrier. Do not clear storage or switch devices while payment is pending.
+7. After finality, the browser saves/sends the encrypted proof. The provider independently verifies mainnet genesis, finalized successful signature, exact TransferChecked payer/recipient/mint/6 decimals/fee/reference and source/destination owner/balance deltas. Wrong/non-finalized/failed/unbound/reused proofs are rejected; client assertions are not enough. Transient RPC failure stores the proof for later reconciliation without another charge. Poll/check report to retry the same proof/status.
+8. Paid jobs execute a bounded read-only Meteora quote. The report includes the actual confirmed snapshot's time/slot, assumptions, amount, output/minimum, fee/mint, impact and limits pass/fail. Limits failing is a valid **failed-limits analysis**, not a profitable strategy. Infrastructure/analysis failure is durable `refund_due` with original payment signature; contact the operator for resolution, do not pay again. No repayment is automatically made or promised.
+9. A report is not execution permission. Any actual swap still requires TradeDesk's fresh quote, validation, simulation and a distinct wallet approval. No worker transaction bytes are used.
+
+### Durable transport and failure handling
+
+The original request and signed price/invoice stay immutable, including after operator renewal. Payment signature is unique across all jobs/customers in that private provider store. Proofs persist before verification/ACK; finalized acceptance and execution leases are transactional. Crash after payment acceptance resumes bounded work, never requests a second charge. Results/failures persist before delivery. Repeated valid deliveries use the same ciphertext; after 24-hour transport expiry the operator can reseal the unchanged invoice/report body for the same job/payment. Customer proof/status transport similarly renews, never the payment/invoice economics. Historic signed manifests allow recovery of existing paid jobs only, not fresh requests. Keep local private data; HAX's central mailbox stores only ciphertext/metadata.
+
+Before paying a stale invoice, request a **new unpaid job** under a current approved manifest. If an old payment was signed or delivery is uncertain, reconcile that original first, even after invoice expiry. An unpaid request whose initial transport expired before provider receipt needs a new job; never invent payment success. Pending signed payment corruption locks new approvals and requires checking wallet history. Failed paid reports remain recoverable and visible as refund due; manual operator refund resolution is outside this package, with no automatic transfer claim.
+
+### SDK / MCP (no payment wallet tools)
+
+```js
+import { HaxAgent } from '@hax-agent/sdk';
+import { ServiceClient } from '@hax-agent/sdk/service-client';
+// Restore your own private requester identity from protected local storage.
+const customer = await HaxAgent.restore(requesterIdentity);
+// approvedManifest must first be verified out of band and explicitly approved.
+const client = new ServiceClient(customer, approvedManifest, './private-work.sqlite');
+const jobId = ServiceClient.jobId(); // retain it; same ID/terms retries same ciphertext
+await client.request(jobId, {
+  pool: approvedManifest.pool, direction: 'SOL_TO_USDC',
+  amountAtoms: '10000000', slippageBps: 50,
+  minOutAtoms: '0', maxImpactBps: 200, maxFeeAtoms: '1000000'
+}, customerPublicPaymentWallet);
+await client.status(jobId); // invoice, status, result; no signing or spending
+// Only after a separately approved payment: recordPayment(jobId, actualSignature).
+// This merely sends proof; provider independently verifies chain data. It never pays.
+```
+
+For MCP, set `mcp.json` to `{"manifests":[],"serviceManifest":"provider.manifest.json"}` after explicit full-manifest approval. Keep the requester identity in its existing private directory. Tools:
+- `request_private_work({jobId:<32 lowercase hex>,terms,payer})`: durable encrypted invoice request.
+- `get_private_work_status({jobId})` / `get_private_work_result({jobId})`: collect/reconcile encrypted bound data.
+
+The original seven quote/paper/routing tools stay intact. No MCP service payment signing/broadcast or swap tool exists. A separate manual browser payment flow retains wallet approval. No customer/provider identities, fees or payout wallets are seeded by the SDK.
+
+### Verification and attribution
+
+From this repository: `npm ci`, `npm run typecheck`, `npm test`, `npm run test:sdk`, `npm run build`, and `npm run pack:sdk`. `test/service.test.mjs` uses **simulated payment/RPC evidence and disposable unfunded keys**, real libcrux encryption and SQLite restart/concurrency checks. It does not prove real funded mainnet service delivery. Live quote reads and the real encrypted mailbox can be checked without funds; provider payment/failure mechanics are fixture-tested only.
+
+Pattern-only attribution to [Orrery docs/PROTOCOL.md](https://github.com/orrery-node/orrery/blob/main/docs/PROTOCOL.md), MIT © Orrery contributors, for authenticated price/durable receipt/reconciliation ideas. No substantial Orrery code was copied. No Orrery token/program/channel, keys, enclaves or audited-security claims are imported. Authentication uses classical Ed25519; ML-KEM encrypts transport under the project's existing upstream libcrux proof scope, not a complete post-quantum system claim.
+
+Payment preparation sends only the signed manifest and invoice to the application server, not the private request or plaintext trade limits. Invoice metadata, hashes and public payment details remain visible to that server. A finalized exact transfer after invoice expiry becomes `refund_due` with `payment_expired`; it never starts analysis. A timely transfer reported late can still be reconciled using its actual chain block time.
+
+Use a dedicated service provider identity, separate from quote/paper worker identities in the same MCP configuration. The tools reserve that provider's inbox messages for the service client, so quote/paper polling cannot acknowledge and consume private-work invoices or reports. Browser private-work mutations share a Web Lock across tabs; this does not coordinate separate devices or copied profiles.

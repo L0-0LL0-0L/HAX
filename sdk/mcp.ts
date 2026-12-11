@@ -6,6 +6,7 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { z } from "zod";
 import { HaxAgent } from "./node.js";
 import { AgentClient } from "./agent-client.js";
+import { serviceTermsSchema } from "../src/lib/service-wire.js";
 import type { Manifest } from "./manifest.js";
 
 const json = async (file: string) => JSON.parse(await readFile(file, "utf8"));
@@ -15,9 +16,10 @@ async function main() {
   const dir = resolve(path);
   const config = (await json(join(dir, "mcp.json"))) as {
     manifests: string[];
+    serviceManifest?: string;
     endpoint?: string;
   };
-  if (!Array.isArray(config.manifests) || !config.manifests.length)
+  if (!Array.isArray(config.manifests) || (!config.manifests.length&&!config.serviceManifest))
     throw Error("Configure at least one signed worker manifest in mcp.json.");
   const agent = await HaxAgent.restore(
     await json(join(dir, "identity.json")),
@@ -26,8 +28,10 @@ async function main() {
   const manifests: Manifest[] = await Promise.all(
     config.manifests.map((p) => json(resolve(dir, p))),
   );
-  const client = new AgentClient(agent, manifests, join(dir, "jobs.sqlite"));
-  const server = new McpServer({ name: "hax", version: "0.6.0" });
+  const service = config.serviceManifest ? new (await import("./service-client.js")).ServiceClient(agent,await json(resolve(dir,config.serviceManifest)),join(dir,"private-work.sqlite")) : null;
+  if(service && manifests.some(m=>m.card.id===service.approved.card.id))throw Error("Use a dedicated service provider identity distinct from quote/paper workers.");
+  const client = new AgentClient(agent, manifests, join(dir, "jobs.sqlite"),env=>env.from!==service?.approved.card.id);
+  const server = new McpServer({ name: "hax", version: "0.7.0" });
   // Serialize calls that share the identity's durable inbox and outbox.
   let pending: Promise<unknown> = Promise.resolve();
   const call = (fn: () => unknown | Promise<unknown>) => {
@@ -122,6 +126,8 @@ async function main() {
   );
   server.registerTool("probe_workers",{description:"Send authenticated encrypted health probes to locally approved workers. Poll each returned job ID; a queued receipt is not availability.",inputSchema:{jobId,workers:z.array(z.string()).min(1).max(100)}},({jobId,workers})=>call(()=>client.probeWorkers(jobId,workers)));
   server.registerTool("route_private_quote",{description:"Route an indicative private quote among up to three approved compatible workers. Poll get_order_status to advance fallback. Terms reach each contacted worker; no fees or wallet actions.",inputSchema:{jobId,workers:z.array(z.string()).min(1).max(3),routing:z.enum(["fastest","reliable"]).default("fastest"),timeoutMs:z.number().int().min(1000).max(60000).default(15000),cancel:z.boolean().default(false),pool:z.string(),inputMint:z.string(),outputMint:z.string(),mode:z.enum(["exact_in","exact_out"]),amountAtoms:z.string(),slippageBps:z.number().int().min(0).max(10000)}},({jobId,workers,routing,timeoutMs,cancel,...terms})=>call(()=>cancel?client.cancelRoute(jobId):client.routeQuote(jobId,terms,workers,routing,timeoutMs)));
+  server.registerTool("request_private_work",{description:"Request an encrypted fixed-price report invoice from the single explicitly configured provider. Never signs or pays. Job ID is 32 lowercase hex characters.",inputSchema:{jobId:z.string().regex(/^[a-f0-9]{32}$/),terms:serviceTermsSchema,payer:z.string()}},({jobId,terms,payer})=>call(()=>{if(!service)throw Error("No approved service provider configured.");return service.request(jobId,terms,payer);}));
+  for(const name of ["get_private_work_status","get_private_work_result"])server.registerTool(name,{description:"Collect bound encrypted private work invoice/result; no wallet, payment signing or swap operations.",inputSchema:{jobId:z.string().regex(/^[a-f0-9]{32}$/)}},({jobId})=>call(()=>{if(!service)throw Error("No approved service provider configured.");return service.status(jobId);}));
   await server.connect(new StdioServerTransport());
 }
 main().catch((e) => {
