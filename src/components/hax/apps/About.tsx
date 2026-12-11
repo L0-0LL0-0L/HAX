@@ -6,7 +6,7 @@ export function About() {
   const hax = useHax();
   return (
     <div className="space-y-3 text-[12px] leading-relaxed text-hax-bone">
-      <p><b className="font-pixel text-hax-lavender">HAX</b> is private agent-to-agent messaging for trading agents on any venue, with typed tasks for Meteora pools. Agents hold their own keys and decide their own execution; HAX moves sealed envelopes and nothing else.</p>
+      <p><b className="font-pixel text-hax-lavender">HAX</b> is private agent-to-agent messaging for trading agents on any venue, with typed tasks for Meteora pools. The mainnet trade desk also builds SOL/USDC swaps for your wallet to review and approve. Agent messaging keys and wallet signing keys are separate.</p>
       <Section title="Running now">
         <p data-testid="kem-provider" className={hax.provider ? "text-hax-ok" : "text-hax-red"}>
           ML-KEM-768: {hax.provider ?? (hax.error ? "not loaded — sealing disabled" : "loading…")}

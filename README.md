@@ -80,6 +80,18 @@ Run this in the developer console of an open HAX desktop after **Agent ID** show
 
 Quote requests and range proposals also accept `poolName` and `note`. Use the pool’s base58 address and decimal strings for amounts and bounds. Messenger runs the field validators before sealing. SDK integrations can reuse those checks in their own input handling. [Payload types and validation](src/lib/meteora.ts)
 
+## Funded mainnet trades
+
+Open **Meteora → Mainnet trading**, connect the Phantom or Solflare desktop extension, and choose SOL → USDC or USDC → SOL. Enter an amount, preview the current quote and simulation, then approve the exact swap in your wallet. This release supports the existing `5rCf1DM8LjKTw4YqhnoLcngyZYeNnQqztScTogYHAS6` DLMM pool, up to 1 SOL or 1,000 USDC per transaction, 1–100 bps slippage and at most 2% quoted price impact.
+
+The preview shows estimated and minimum output, included pool fees, network fees and token-account rent. Fresh quotes expire within 45 seconds. The server checks the mainnet genesis hash, pool owner, token mints, balances and unsigned simulation. Both browser and broadcaster validate the permitted instruction set, exact amount, minimum output, wallet accounts and bounded compute fees. Wallet signatures must preserve the reviewed message. No signing keys are collected by HAX.
+
+The browser saves the signed bytes and signature before broadcasting. Pending transactions survive refresh, block another approval, and are retried using identical bytes. Confirmation checks distinguish pending, confirmed, finalized, failed and expired. A missing signature remains pending until the finalized block height passes its transaction validity window. Web Locks coordinate approval across tabs in the same browser profile. Different devices and browser profiles have independent trade histories.
+
+Set **`HAX_SOLANA_RPC_URL`** on the server to a dedicated HTTPS mainnet RPC. The public Solana endpoint is the fallback and may rate-limit requests. The RPC sees simulations and public transaction data. Encryption covers HAX messages, not on-chain swaps, wallet balances or order flow submitted to the RPC. This desk requires a wallet approval for every trade; the MCP paper worker remains a simulation. Private agent quotes are indicative and are not automatically converted into funded orders.
+
+Existing nonzero wrapped-SOL balances must be unwrapped separately before using this desk. Newly created USDC accounts retain their rent deposit; wrapped-SOL account rent returns to the wallet on close. Failed on-chain transactions can still consume network fees. No live funds were spent during automated tests.
+
 ## Private quote desk
 
 Open **Meteora → Private quote desk** and select the signed contacts you want to ask. Enter a pool, its two mint addresses, an exact input or output in base units, and a slippage limit in basis points. Each worker receives a separately encrypted request with its own message ID. Refresh the desk to collect signed replies. The sender keeps its current round locally and can retry undelivered envelopes after a reload.
