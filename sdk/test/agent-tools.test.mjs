@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
@@ -127,7 +127,9 @@ test("official MCP client initializes, discovers tools and validates input over 
   try {
     await client.connect(transport);
     const names=(await client.listTools()).tools.map(t=>t.name);
-    assert.deepEqual(names.sort(),["list_workers","request_private_quote","start_paper_order","get_order_status","get_scorecard","probe_workers","route_private_quote"].sort());
+    assert.deepEqual(names.sort(),["list_workers","request_private_quote","start_paper_order","get_order_status","get_scorecard","probe_workers","route_private_quote","request_private_work","get_private_work_status","get_private_work_result"].sort());
+    assert.ok(!names.some(n=>/sign|wallet|swap|pay.*service/.test(n)));
+    const unconfigured=await client.callTool({name:"get_private_work_status",arguments:{jobId:"a".repeat(32)}});assert.equal(unconfigured.isError,true);
     const result = await client.callTool({
       name: "list_workers",
       arguments: {},
