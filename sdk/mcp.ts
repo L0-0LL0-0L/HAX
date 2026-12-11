@@ -27,7 +27,7 @@ async function main() {
     config.manifests.map((p) => json(resolve(dir, p))),
   );
   const client = new AgentClient(agent, manifests, join(dir, "jobs.sqlite"));
-  const server = new McpServer({ name: "hax", version: "0.5.0" });
+  const server = new McpServer({ name: "hax", version: "0.6.0" });
   // Serialize calls that share the identity's durable inbox and outbox.
   let pending: Promise<unknown> = Promise.resolve();
   const call = (fn: () => unknown | Promise<unknown>) => {
@@ -60,7 +60,7 @@ async function main() {
     "list_workers",
     {
       description:
-        "List locally approved signed worker capabilities and limits. Availability is unprobed.",
+        "List locally approved signed worker capabilities and limits. Health observations are local and never guarantee online.",
       inputSchema: {},
     },
     () => call(() => client.listWorkers()),
@@ -120,6 +120,8 @@ async function main() {
     },
     ({ jobId }) => call(() => client.status(jobId, false)),
   );
+  server.registerTool("probe_workers",{description:"Send authenticated encrypted health probes to locally approved workers. Poll each returned job ID; a queued receipt is not availability.",inputSchema:{jobId,workers:z.array(z.string()).min(1).max(100)}},({jobId,workers})=>call(()=>client.probeWorkers(jobId,workers)));
+  server.registerTool("route_private_quote",{description:"Route an indicative private quote among up to three approved compatible workers. Poll get_order_status to advance fallback. Terms reach each contacted worker; no fees or wallet actions.",inputSchema:{jobId,workers:z.array(z.string()).min(1).max(3),routing:z.enum(["fastest","reliable"]).default("fastest"),timeoutMs:z.number().int().min(1000).max(60000).default(15000),cancel:z.boolean().default(false),pool:z.string(),inputMint:z.string(),outputMint:z.string(),mode:z.enum(["exact_in","exact_out"]),amountAtoms:z.string(),slippageBps:z.number().int().min(0).max(10000)}},({jobId,workers,routing,timeoutMs,cancel,...terms})=>call(()=>cancel?client.cancelRoute(jobId):client.routeQuote(jobId,terms,workers,routing,timeoutMs)));
   await server.connect(new StdioServerTransport());
 }
 main().catch((e) => {
