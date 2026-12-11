@@ -199,9 +199,11 @@ npm init -y
 npm install /absolute/path/to/hax-agent-sdk-0.7.0.tgz @meteora-ag/dlmm@1.9.14 @solana/web3.js@1.98.4 bn.js@5.2.5
 umask 077
 npx hax-service init ./provider
-# Set your OWN PUBLIC payout wallet and fee atoms in these two public variables.
-# No defaults or fabricated provider/payout/price are supplied.
-npx hax-service publish ./provider "$PUBLIC_PAYOUT_WALLET" "$USDC_FEE_ATOMS"
+# Publish the approved pilot terms: 0.10 USDC (100000 atoms, 6 decimals).
+# Payout: 6rnU3veq5NKnKeQuVobhNv25F1i3TzY5oqA1BWnE1mAL
+npx hax-service publish ./provider
+# Other operators may explicitly supply their own public payout and fee:
+# npx hax-service publish ./provider "$PUBLIC_PAYOUT_WALLET" "$USDC_FEE_ATOMS"
 # Browser Agent ID -> Copy signed card; save ONLY that public card in customer.card.json.
 npx hax-service trust ./provider ./customer.card.json
 # Securely configure HAX_SOLANA_RPC_URL in the operator environment (HTTPS mainnet).
@@ -210,7 +212,7 @@ npx hax-service once ./provider
 npx hax-service run ./provider
 ```
 
-`init` refuses to overwrite an existing identity. `trust` pins one customer; changing customer does not grant access to prior jobs. Public `provider/manifest.json` is the only file to share besides `card.json`; **never share identity.json, private SQLite, environment credentials or key files**. Keep this process running on your own machine. No hosted always-on worker, service wallet, auto-spending, LLM or delegated signing exists. The public payout and price are still pending real operator configuration in the HAX app.
+`init` refuses to overwrite an existing identity. With no public arguments, `publish` reads the included `pilot.config.json` and validates its mainnet USDC fields before signing. Each signed manifest remains authoritative for its jobs and invoices; publishing does not rewrite outstanding invoices or approve a provider for customers. `trust` pins one customer; changing customer does not grant access to prior jobs. Public `provider/manifest.json` is the only file to share besides `card.json`; **never share identity.json, private SQLite, environment credentials or key files**. Keep this process running on your own machine. No hosted always-on worker, service wallet, auto-spending, LLM or delegated signing exists. The pilot terms are configured, but a protected provider identity, customer pin, durable runtime and RPC are still required. Network fees and any required token-account rent are estimated separately from the service price before wallet approval.
 
 ### One browser customer walkthrough
 
@@ -254,7 +256,7 @@ For MCP, set `mcp.json` to `{"manifests":[],"serviceManifest":"provider.manifest
 - `request_private_work({jobId:<32 lowercase hex>,terms,payer})`: durable encrypted invoice request.
 - `get_private_work_status({jobId})` / `get_private_work_result({jobId})`: collect/reconcile encrypted bound data.
 
-The original seven quote/paper/routing tools stay intact. No MCP service payment signing/broadcast or swap tool exists. A separate manual browser payment flow retains wallet approval. No customer/provider identities, fees or payout wallets are seeded by the SDK.
+The original seven quote/paper/routing tools stay intact. No MCP service payment signing/broadcast or swap tool exists. A separate manual browser payment flow retains wallet approval. No customer/provider identities or trust decisions are seeded by the SDK; the public pilot fee/payout config supplies only the CLI publishing preset.
 
 ### Verification and attribution
 

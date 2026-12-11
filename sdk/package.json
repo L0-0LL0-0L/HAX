@@ -40,6 +40,7 @@
   "types": "./dist/sdk/node.d.ts",
   "files": [
     "dist",
+    "pilot.config.json",
     "README.md"
   ],
   "engines": {

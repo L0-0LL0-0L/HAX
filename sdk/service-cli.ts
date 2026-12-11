@@ -3,12 +3,25 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { resolve, join } from "node:path";
 import { Connection } from "@solana/web3.js";
 import { HaxAgent } from "./node.js";
-import { publishService, verifyProvider } from "./service.js";
+import { publishService, verifyProvider, SERVICE_USDC } from "./service.js";
 import { ServiceWorker, finalizedPayment } from "./service-worker.js";
 import { meteoraPricer } from "./meteora.js";
 import { verifyCard } from "../src/lib/hax-crypto.js";
 import { MAINNET_GENESIS } from "../src/lib/mainnet-trade.js";
-const json = async (p: string) => JSON.parse(await readFile(p, "utf8"));
+const json = async (p: string | URL) => JSON.parse(await readFile(p, "utf8"));
+async function pilotTerms() {
+  const c = await json(new URL("../../pilot.config.json", import.meta.url));
+  if (
+    c?.kind !== "hax_service_pilot_v1" ||
+    c.network !== "solana-mainnet" ||
+    c.mint !== SERVICE_USDC ||
+    c.decimals !== 6 ||
+    typeof c.payout !== "string" ||
+    typeof c.feeAtoms !== "string"
+  )
+    throw Error("Bundled public pilot configuration is invalid.");
+  return c as { payout: string; feeAtoms: string };
+}
 async function main() {
   const [command, path, ...args] = process.argv.slice(2);
   if (!path)
@@ -48,16 +61,19 @@ async function main() {
       : {},
   );
   if (command === "publish") {
-    if (!args[0] || !args[1])
+    const bundled = !args[0] && !args[1] ? await pilotTerms() : null;
+    const payout = bundled?.payout ?? args[0],
+      feeAtoms = bundled?.feeAtoms ?? args[1];
+    if (!payout || !feeAtoms)
       throw Error(
-        "Supply your public payout wallet and integer USDC fee atoms.",
+        "Supply both public payout wallet and integer USDC fee atoms, or omit both for the bundled pilot terms.",
       );
-    const m = publishService(agent, args[0], args[1]);
+    const m = publishService(agent, payout, feeAtoms);
     await writeFile(join(dir, "manifest.json"), JSON.stringify(m), {
       mode: 0o600,
     });
     console.log(
-      "Signed manifest saved; customer must explicitly approve full hash, fee and payout.",
+      `${bundled ? "Pilot" : "Custom"} signed manifest saved; customer must explicitly approve full hash, fee and payout. Outstanding invoices are unchanged.`,
     );
     return;
   }

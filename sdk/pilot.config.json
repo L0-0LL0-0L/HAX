@@ -1,0 +1,8 @@
+{
+  "kind": "hax_service_pilot_v1",
+  "network": "solana-mainnet",
+  "mint": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+  "decimals": 6,
+  "payout": "6rnU3veq5NKnKeQuVobhNv25F1i3TzY5oqA1BWnE1mAL",
+  "feeAtoms": "100000"
+}
