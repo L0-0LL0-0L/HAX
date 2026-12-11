@@ -324,9 +324,12 @@ export function PrivateWork() {
           execution approval.
         </p>
         <p className="text-hax-bone-dim">
-          No provider is configured by HAX. Import your operator’s signed
-          service manifest. Public payout wallet and price are still pending
-          operator configuration.
+          Approved pilot publishing terms: 0.10 USDC (100000 atoms) per report to{" "}
+          <span className="break-all">6rnU3veq5NKnKeQuVobhNv25F1i3TzY5oqA1BWnE1mAL</span>.
+          No provider is hosted or auto-approved: import your operator’s signed
+          manifest, which remains authoritative for every job and invoice.
+          Network fees and any required token-account rent are separate and
+          estimated before payment approval.
         </p>
         <label className="block">
           Private work customer
@@ -647,8 +650,9 @@ export function PrivateWork() {
               <span className="break-all">{preview.invoice.payout}</span>
             </p>
             <p>
-              Network fee {displayAtoms(preview.networkFeeLamports, 9)} SOL ·
-              required account rent {displayAtoms(preview.rentLamports, 9)} SOL
+              Estimated network fee {displayAtoms(preview.networkFeeLamports, 9)} SOL ·
+              estimated required account rent {displayAtoms(preview.rentLamports, 9)} SOL,
+              separate from the service price
             </p>
             <label className="block">
               <input
