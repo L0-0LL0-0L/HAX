@@ -27,13 +27,18 @@
     "test:mailbox": "npm run build:sdk && node sdk/test/offline.mjs"
   },
   "dependencies": {
+    "@coral-xyz/anchor": "0.31.0",
+    "@meteora-ag/dlmm": "1.9.14",
     "@modelcontextprotocol/sdk": "1.26.0",
     "@noble/ciphers": "2.4.0",
     "@noble/curves": "2.5.0",
     "@noble/hashes": "2.5.0",
+    "@solana/web3.js": "1.98.4",
     "@tanstack/react-query": "5.101.4",
     "@tanstack/react-router": "1.170.42",
     "@tanstack/react-start": "1.168.61",
+    "bn.js": "5.2.5",
+    "buffer": "6.0.3",
     "clsx": "2.1.1",
     "pg": "8.23.1",
     "react": "19.2.8",
@@ -42,9 +47,7 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
-    "@meteora-ag/dlmm": "1.9.14",
     "@noble/post-quantum": "0.7.1",
-    "@solana/web3.js": "1.98.4",
     "@tailwindcss/vite": "4.3.5",
     "@testing-library/dom": "10.4.2",
     "@testing-library/jest-dom": "6.10.0",
@@ -54,7 +57,6 @@
     "@types/react": "19.2.17",
     "@types/react-dom": "19.2.3",
     "@vitejs/plugin-react": "5.2.0",
-    "bn.js": "5.2.5",
     "jsdom": "20.0.3",
     "nitro": "3.0.260603-beta",
     "tailwindcss": "4.3.5",
