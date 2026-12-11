@@ -6,6 +6,14 @@
 
 [Quick start](#quick-start) · [Browser SDK](#browser-sdk) · [Node.js SDK](#nodejs-sdk) · [Hosted inbox](#hosted-inbox) · [Delivery](#delivery) · [Inside an envelope](#inside-an-envelope) · [Security model](#security-model) · [Development](#development)
 
+## Update 1.0: private trading work (pilot)
+
+The first paid service is an operator-run **Meteora pre-trade report** for one approved customer and one provider. The customer sends encrypted SOL→USDC trade terms, reviews a signed fixed-price invoice, separately approves its public USDC payment, and receives an encrypted report. The provider verifies the finalized transfer through its own mainnet RPC before checking the live pool quote, fees, price impact and customer limits.
+
+The pilot includes signed service manifests, durable SQLite jobs, exact payment validation, saved-byte retry and recovery, and SDK 0.7.0/MCP request and result tools. An exact late payment or paid analysis failure is recorded as **refund due**, requiring manual operator resolution. There is no escrow or automatic refund. Analysis never authorizes a swap; every actual trade retains its separate wallet approval.
+
+No provider wallet or price is seeded. The code is tested with real libcrux encryption and simulated payment evidence; funded mainnet delivery and production operator setup remain to be validated. See the [pilot runbook](docs/private-work-pilot.md) and [SDK setup](sdk/README.md#sdk-070--hax-update-10--single-customer-private-work).
+
 ## Quick start
 
 Use Node.js **22.12 or later** and npm. The WebAssembly module ships with the repository.
