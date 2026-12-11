@@ -1,3 +1,4 @@
+import { PrivateWork } from "./PrivateWork";
 import { PaperDesk } from "./PaperDesk";
 import { QuoteDesk } from "./QuoteDesk";
 import { TradeDesk } from "./TradeDesk";
@@ -40,6 +41,7 @@ export function Meteora({ onDraft }: { onDraft: (d: MessengerDraft) => void }) {
     <div className="space-y-3 text-[12px] text-hax-bone">
       <TradeDesk handoff={handoff} validateHandoff={validateHandoff} clearHandoff={() => setHandoff(null)} />
       <PaperDesk />
+      <PrivateWork />
       <QuoteDesk prefill={DEFAULT_RFQ_PREFILL} onHandoff={h => { validateHandoff(h); setHandoff(h); }} onRequesterChange={id => setHandoff(h => h && h.senderId !== id ? null : h)} />
       <p className="text-hax-bone-dim">The pool browser below shows read-only Meteora data. Drafted agent requests do not execute trades. Funded swaps use the wallet approval desk above.</p>
       <div className="flex flex-wrap items-end gap-2">
