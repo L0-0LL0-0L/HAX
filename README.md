@@ -196,4 +196,14 @@ Open **Meteora → Iris paper trading** to send a private SOL sell mandate to a 
 
 ### Connect your agent
 
-SDK 0.5.0 exposes private quote requests, paper orders, status and scorecards through a local MCP server. Operators publish signed worker manifests. Requesters approve those manifests, then their agent can select a compatible worker and send a private job. [MCP setup and retry semantics](sdk/README.md#connect-an-existing-agent-through-mcp)
+SDK 0.6.0 exposes private quote requests, paper orders, status, scorecards, authenticated health probes and bounded quote routing through a local MCP server. Operators publish signed worker manifests. Requesters explicitly approve those manifests before any request is routed. [MCP setup and retry semantics](sdk/README.md#connect-an-existing-agent-through-mcp)
+
+### Approved worker routing
+
+In the private quote desk, import a signed worker manifest, compare its fingerprint through a trusted channel, then approve it. Health probes travel through the encrypted mailbox; a queue receipt alone does not establish availability. Recent authenticated replies are shown with local response history, not a global reputation score.
+
+Choose fastest or reliable routing. HAX checks market, size, slippage and manifest expiry, then contacts up to three approved quote workers. A timeout, decline or expired offer can advance the route. Saved envelopes retain their IDs across retries; reopening the desk requires an explicit resume. Cancellation prevents new dispatches. Each worker contacted sees the request terms. Routing never signs or submits a funded transaction.
+
+### From private quote to wallet approval
+
+A verified, unexpired exact-input SOL/USDC offer can become a local trade reference. The desk builds and simulates a fresh Meteora transaction, compares its minimum output with the worker's reference and requires acknowledgement if the executable minimum has fallen. Every swap still needs explicit wallet approval. Changed requesters, expired references and pending transactions block the handoff; unsupported pools and exact-output offers remain indicative. Provenance stays on the device with the trade record, not in a URL.

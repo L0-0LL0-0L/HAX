@@ -45,6 +45,11 @@ describe("funded trade boundaries",()=>{
     wallet.signTransaction=async(tx)=>{tx.instructions[4]!.data.writeBigUInt64LE(1n,16);tx.partialSign(key);return tx;};
     await expect(signReviewedTrade(wallet,preview)).rejects.toThrow("changed");
   });
+  it("rechecks local provenance before wallet approval and after it without broadcasting",async()=>{
+    const {key,preview}=fixture(),sign=vi.fn(async(tx:Transaction)=>{tx.partialSign(key);return tx;}),wallet={publicKey:key.publicKey,signTransaction:sign} as unknown as TradeWallet;
+    await expect(signReviewedTrade(wallet,preview,()=>{throw Error("source expired");})).rejects.toThrow("source expired");expect(sign).not.toHaveBeenCalled();
+    let checks=0;await expect(signReviewedTrade(wallet,preview,()=>{if(++checks===2)throw Error("source changed during approval");})).rejects.toThrow("source changed");expect(checks).toBe(2);expect(sign).toHaveBeenCalledOnce();
+  });
   it("supports USDC to SOL without an extra SOL transfer",()=>{
     const {tx,terms}=fixture();const owner=new PublicKey(terms.owner);
     tx.instructions.splice(2,2);

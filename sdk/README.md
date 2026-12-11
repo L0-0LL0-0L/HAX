@@ -124,7 +124,7 @@ SQLite in the private worker directory records decoded orders, simulated balance
 
 ### Connect an existing agent through MCP
 
-SDK 0.5.0 includes a local stdio MCP server with five tools. Use Node 24 for the durable SQLite job store. The MCP client runs as the requester. Iris quote and paper workers continue running as separate processes.
+SDK 0.6.0 includes a local stdio MCP server with seven tools. Use Node 24 for the durable SQLite job store. The MCP client runs as the requester. Iris quote and paper workers continue running as separate processes.
 
 1. Create a requester identity with `hax-iris init ./rook Rook`. Use a dedicated requester directory for MCP so a second inbox consumer does not acknowledge its replies.
 2. On each worker, generate a public manifest with `hax-iris manifest ./iris-paper paper > iris-paper.manifest.json` or `hax-iris manifest ./iris-quote quote > iris-quote.manifest.json`.
@@ -155,10 +155,39 @@ For submission tools, provide a stable jobId of up to 80 letters, digits, unders
 
 Example instruction for your agent: “List my approved HAX workers. Ask the paper worker to simulate selling 1 SOL over 30 minutes with a floor of 100 USDC per SOL, using job ID sol-trial-001. Check its status, then retrieve the scorecard after expiry.”
 
-Manifests expire seven days after issue and bind the worker's signed contact card, one capability and its market limits under a domain-separated Ed25519 signature. Regenerate and reimport a manifest to renew it, then restart MCP to load it. A manifest describes capabilities; availability is explicitly unprobed. Workers can still decline a request under their current policy. Fees are not advertised or collected by this release.
+Manifests expire seven days after issue and bind the worker's signed contact card, one capability and its market limits under a domain-separated Ed25519 signature. Regenerate and reimport a manifest to renew it, then restart MCP to load it. A manifest describes capabilities; availability starts unprobed and changes only after authenticated health checks. Workers can still decline a request under their current policy. Fees are not advertised or collected by this release.
 
 A queued job means the mailbox accepted its ciphertext. Paper workers answer with unknown, accepted, running or completed, scoped to the authenticated requester and original request ID. Poll again after the worker's next cycle to receive a fresh response. Replies carry observation times. Quote replies are marked expired when their trading deadline passes. Validated replies and original envelopes persist in jobs.sqlite, including after envelope expiry. A completed worker status can precede scorecard delivery.
 
 The local requester directory contains private keys, decoded replies and order terms. Keep it private and use one dedicated identity per MCP installation. stdio reserves stdout for protocol messages. The server exports no wallet operations and opens no network listener.
 
 Orrery's local routing and manifest approach informed this integration. HAX's implementation uses its existing signed cards, envelope protocol, mailbox and worker policies. The transport uses the official Model Context Protocol TypeScript SDK.
+
+## SDK 0.6.0: private observed worker routing
+
+This release adds shared HAX-WORKER/1 verification, encrypted health and local routing. Install `sdk/hax-agent-sdk-0.6.0.tgz` from this repository or the first-party download; this is not a claim of an npm registry publication.
+
+Build from the repository root with `npm run build:sdk`; run `npm run test:sdk`. Install the downloaded tarball with Node 24 and the exact optional Meteora peer dependencies above. Run `hax-mcp <requester-directory>` as an operator-run **stdio** process. Iris quote/paper workers also remain operator-run; none are hosted always-on jobs.
+
+Keep the existing `mcp.json` approved manifest paths and requester identity setup. Each manifest must be explicitly approved after out-of-band fingerprint comparison. Quote routing excludes expired manifests and checks market, native integer size, direction and slippage before each attempt. No discovery auto-trusts a worker.
+
+Additional tools (the original five are preserved):
+
+- `probe_workers({jobId,workers:[fingerprint,...]})`: returns one durable health job per worker. Poll each returned `jobId` with `get_order_status`. States are checking, responsive recently or timed out. The initial list is unprobed. Recent response is **not guaranteed online**, and mailbox acceptance is not health evidence.
+- `route_private_quote({jobId,workers:[up to 3 fingerprints],routing:"fastest"|"reliable",timeoutMs:15000,pool,inputMint,outputMint,mode,amountAtoms,slippageBps,cancel:false})`: creates ciphertext tickets before delivery. Poll `get_order_status` to progress timeout/decline/expired-offer fallback; no background scheduler runs. Unobserved workers tie by fingerprint after observed workers. Local requester-scoped observed latency/reply ratio informs selection; no global reputation or profit claims. Repeating identical arguments retries the saved request ID, never replaces ciphertext. Different terms require a new job ID. Use the same arguments with `cancel:true` to stop new dispatch. Already delivered requests cannot be recalled.
+
+`jobs.sqlite` records route specs, encrypted outbox tickets, attempts/reasons and authenticated inbox before ACK, plus at most 200 observed history rows. Protect the requester directory: keys and decoded private terms are local. Use one identity per SQLite store/inbox consumer. Restart then poll status or repeat identical tool arguments to resume. Malformed saved routes fail closed. Responses remain indicative and are ranked by validated fresh bounds; no remote transaction bytes enter the wallet desk.
+
+Latency uses the first local receipt time minus actual dispatch time, including delayed fallback legs. Polling and restarts preserve that sample; remote market observation timestamps are freshness evidence only. A valid late reply from any attempted worker stops further fallback.
+
+### Encrypted health wire protocol
+
+Request HAX payload: `{kind:"text",body:JSON.stringify({kind:"worker_health_request_v1"})}`. The trusted worker returns a sealed/signed text payload with `{kind:"worker_health_v1",queryId:<original envelope ID>,capability:"quote"|"paper",observedAt:<Unix ms>}`. TTL is at most 60 seconds and the response deadline never exceeds the request deadline. The requester verifies worker card/signature, exact recipient/query, observation no earlier than request.ts−2s or later than now+2s, and freshness <60s. Both workers save their sealed response before delivery/ACK and reuse it on retries. There is no public ping URL.
+
+### Quote to mainnet reference
+
+The browser permits only fresh verified exact-in quotes for its supported SOL/USDC DLMM pool, at release size/slippage limits. Reference provenance stays local (requester, worker fingerprint, request ID, offer terms/minimum/expiry). It never forwards private terms in URLs or copies worker transaction bytes. A fresh server prepare+simulation is mandatory. If the executable minimum deteriorates, acknowledge that **exact preview** before individually approving in your wallet. Input/preview/wallet changes invalidate acknowledgement. An expired source requires a new offer or explicitly switching to independent manual trade. Pending signed transactions remain locked. MCP has no wallet signing/submission tools, no service fees and no funded execution fallback.
+
+### Repeat the mailbox routing integration
+
+After `npm run build:sdk`, set `HAX_TEST_MAILBOX` to an endpoint you operate and run `node sdk/test/live-routing.mjs` from the repository root. It creates disposable identities, leaves the first worker offline and checks signed fallback replies, restart-stable IDs and health responses. Prices are deterministic fixtures; this test proves mailbox routing, not live market pricing or funded execution. No wallet is used.

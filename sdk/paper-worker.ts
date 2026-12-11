@@ -1,3 +1,4 @@
+import { isHealthRequest, healthResponse } from "./health.js";
 import { statusReply } from "./job-status.js";
 import { DatabaseSync } from "node:sqlite";
 import {
@@ -47,6 +48,13 @@ export class PaperWorker {
         } catch {
           await this.agent.ack(env);
           continue;
+        }
+        if (msg.kind === "text" && isHealthRequest(msg.body)) {
+          const key="health/"+env.from+"/"+env.id;
+          const saved=this.db.prepare("SELECT response FROM status_replies WHERE id=?").get(key);
+          let response=saved?JSON.parse(String(saved["response"])):healthResponse(this.agent,peer,env,"paper");
+          if(response){this.db.prepare("INSERT OR IGNORE INTO status_replies VALUES(?,?,?)").run(key,JSON.stringify(response),response.exp);response=JSON.parse(String(this.db.prepare("SELECT response FROM status_replies WHERE id=?").get(key)!["response"]));await this.agent.deliver(response);}
+          await this.agent.ack(env);continue;
         }
         if (msg.kind === "text") {
           const reply = statusReply(this.db, this.agent, peer, env, msg.body);

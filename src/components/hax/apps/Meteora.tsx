@@ -8,10 +8,23 @@ import { getMeteoraPools, type PoolInfo } from "@/lib/meteora.functions";
 import { isSolanaAddress } from "@/lib/meteora";
 import { Btn, Field, fmtTime, inputCls } from "../ui";
 import type { MessengerDraft } from "./Messenger";
+import { getSnap, localIdentity } from "@/lib/hax-store";
+import { loadRfqRounds } from "@/lib/rfq-browser";
+import { sameHandoff, selectHandoff, type QuoteHandoff } from "@/lib/quote-handoff";
+import { TRADE_POOL, SOL_MINT, USDC_MINT } from "@/lib/mainnet-trade";
 
 const usd = (n: number) => n.toLocaleString(undefined, { style: "currency", currency: "USD", maximumFractionDigits: 0 });
+const DEFAULT_RFQ_PREFILL = { pool: TRADE_POOL, inputMint: SOL_MINT, outputMint: USDC_MINT, inputSymbol: "SOL", outputSymbol: "USDC", n: 0 };
 
 export function Meteora({ onDraft }: { onDraft: (d: MessengerDraft) => void }) {
+  const [handoff, setHandoff] = useState<QuoteHandoff | null>(null);
+  const validateHandoff = (h: QuoteHandoff) => {
+    const round = loadRfqRounds(localStorage).find(r => r.id === h.roundId);
+    if (!round) throw Error("Original quote round missing. Select a new offer.");
+    const snap = getSnap();
+    const current = selectHandoff(round, { sender: localIdentity(h.senderId), sent: snap.sent, relayRecords: Object.values(snap.relay?.state.records ?? {}), now: Date.now() }, h.requestId, h.senderId);
+    if (!sameHandoff(h, current)) throw Error("Source quote changed. Select a new offer.");
+  };
   const fetchPools = useServerFn(getMeteoraPools);
   const [addr, setAddr] = useState("");
   const [lookup, setLookup] = useState<string | null>(null);
@@ -25,9 +38,9 @@ export function Meteora({ onDraft }: { onDraft: (d: MessengerDraft) => void }) {
   const pools: PoolInfo[] = q.data?.pools ?? [];
   return (
     <div className="space-y-3 text-[12px] text-hax-bone">
-      <TradeDesk />
+      <TradeDesk handoff={handoff} validateHandoff={validateHandoff} clearHandoff={() => setHandoff(null)} />
       <PaperDesk />
-      <QuoteDesk />
+      <QuoteDesk prefill={DEFAULT_RFQ_PREFILL} onHandoff={h => { validateHandoff(h); setHandoff(h); }} onRequesterChange={id => setHandoff(h => h && h.senderId !== id ? null : h)} />
       <p className="text-hax-bone-dim">The pool browser below shows read-only Meteora data. Drafted agent requests do not execute trades. Funded swaps use the wallet approval desk above.</p>
       <div className="flex flex-wrap items-end gap-2">
         <div className="min-w-0 flex-1">

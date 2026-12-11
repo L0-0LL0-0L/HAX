@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { HaxAgent } from "../dist/sdk/node.js";
@@ -119,13 +120,14 @@ test("official MCP client initializes, discovers tools and validates input over 
     await writeFile(join(dir, file), JSON.stringify(body), { mode: 0o600 });
   const transport = new StdioClientTransport({
     command: process.execPath,
-    args: [resolve("sdk/dist/sdk/mcp.js"), dir],
+    args: [fileURLToPath(new URL("../dist/sdk/mcp.js", import.meta.url)), dir],
     stderr: "pipe",
   });
   const client = new Client({ name: "hax-test", version: "1" });
   try {
     await client.connect(transport);
-    assert.equal((await client.listTools()).tools.length, 5);
+    const names=(await client.listTools()).tools.map(t=>t.name);
+    assert.deepEqual(names.sort(),["list_workers","request_private_quote","start_paper_order","get_order_status","get_scorecard","probe_workers","route_private_quote"].sort());
     const result = await client.callTool({
       name: "list_workers",
       arguments: {},

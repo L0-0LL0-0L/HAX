@@ -1,5 +1,5 @@
 import { ed25519 } from "@noble/curves/ed25519.js";
-import { sha256 } from "@noble/hashes/sha2.js";
+import { manifestDigest, verifyWorkerManifest } from "../src/lib/worker-manifest-core.js";
 import {
   b64,
   unb64,
@@ -21,27 +21,6 @@ export type Manifest = {
   expiresAt: number;
   signature: string;
 };
-const bytes = (m: Omit<Manifest, "signature">) =>
-  sha256(
-    new TextEncoder().encode(
-      JSON.stringify([
-        "HAX-WORKER/1",
-        m.card.id,
-        m.card.cardSig,
-        m.capability,
-        m.markets.map((r) => [
-          r.pool,
-          r.inputMint,
-          r.outputMint,
-          r.mode,
-          r.maxAmountAtoms,
-          r.maxSlippageBps,
-        ]),
-        m.issuedAt,
-        m.expiresAt,
-      ]),
-    ),
-  );
 export function createManifest(
   identity: Identity,
   capability: "quote" | "paper",
@@ -70,33 +49,10 @@ export function createManifest(
     expiresAt: now + 7 * 86400000,
   };
   return verifyManifest(
-    { ...m, signature: b64(ed25519.sign(bytes(m), unb64(identity.sigSk))) },
+    { ...m, signature: b64(ed25519.sign(manifestDigest(m), unb64(identity.sigSk))) },
     now,
   );
 }
 export function verifyManifest(m: Manifest, now = Date.now()): Manifest {
-  verifyCard(m.card);
-  if (
-    m.version !== 1 ||
-    !["quote", "paper"].includes(m.capability) ||
-    !Array.isArray(m.markets) ||
-    !m.markets.length ||
-    m.markets.length > 100 ||
-    !Number.isSafeInteger(m.issuedAt) ||
-    !Number.isSafeInteger(m.expiresAt) ||
-    m.issuedAt > now + 2000 ||
-    m.expiresAt <= now ||
-    m.expiresAt <= m.issuedAt ||
-    m.expiresAt - m.issuedAt > 7 * 86400000
-  )
-    throw Error("Invalid or expired worker manifest.");
-  for (const r of m.markets)
-    checkedTerms({
-      ...r,
-      amountAtoms: r.maxAmountAtoms,
-      slippageBps: r.maxSlippageBps,
-    });
-  if (!ed25519.verify(unb64(m.signature), bytes(m), unb64(m.card.sig)))
-    throw Error("Worker manifest signature mismatch.");
-  return m;
+  return verifyWorkerManifest(m, verifyCard, r => { checkedTerms({...r,amountAtoms:r.maxAmountAtoms,slippageBps:r.maxSlippageBps}); }, now);
 }

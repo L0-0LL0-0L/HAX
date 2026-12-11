@@ -1,3 +1,4 @@
+import { isHealthRequest, healthResponse } from "./health.js";
 import { mkdir, open, readdir, readFile, link, unlink } from "node:fs/promises";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
@@ -59,6 +60,7 @@ export class QuoteWorker {
     if (!peer) return { expires, response: null };
     let message;
     try { message = this.agent.open(request, peer); } catch { return { expires, response: null }; }
+    if (message.kind === "text" && isHealthRequest(message.body)) return { expires, response: healthResponse(this.agent,peer,request,"quote") };
     if (message.kind !== "rfq") return { expires, response: null };
     const t = message.terms;
     try {
