@@ -4,7 +4,15 @@ import { mkdtemp, readFile, writeFile, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { HaxAgent } from '@hax-agent/sdk';
-import { prepareState, assertVolume, publicStatus } from './runtime.mjs';
+import { prepareState, assertVolume, assertMainnet, publicStatus } from './runtime.mjs';
+
+test('accepts the full mainnet genesis hash and rejects truncated or other networks', async () => {
+  const rpc = hash => ({ getGenesisHash: async () => hash });
+  await assertMainnet(rpc('5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d'));
+  for (const hash of ['5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp', 'EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG', ''])
+    await assert.rejects(assertMainnet(rpc(hash)), /not mainnet/);
+  await assert.rejects(assertMainnet({ getGenesisHash: async () => { throw Error('unavailable'); } }), /unavailable/);
+});
 
 async function temp(t) {
   const dir = await mkdtemp(join(tmpdir(), 'hax-runtime-'));

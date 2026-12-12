@@ -3,10 +3,9 @@ import { join } from 'node:path';
 import { Connection } from '@solana/web3.js';
 import { ServiceWorker, finalizedPayment } from '@hax-agent/sdk/service-worker';
 import { meteoraPricer } from '@hax-agent/sdk/meteora';
-import { assertVolume, prepareState, publicStatus } from './runtime.mjs';
+import { assertVolume, assertMainnet, prepareState, publicStatus } from './runtime.mjs';
 
 process.umask(0o077);
-const mainnetGenesis = '5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp';
 async function main() {
   const volume = await assertVolume(process.env.HAX_DATA_DIR ?? '/data');
   const dir = join(volume, 'provider');
@@ -21,7 +20,7 @@ async function main() {
   if (rpc && state.customer) {
     if (new URL(rpc).protocol !== 'https:') throw Error('HTTPS mainnet RPC required.');
     const connection = new Connection(rpc, { commitment: 'confirmed', disableRetryOnRateLimit: true });
-    if (await connection.getGenesisHash() !== mainnetGenesis) throw Error('RPC is not mainnet.');
+    await assertMainnet(connection);
     worker = new ServiceWorker(state.agent, state.manifest, state.customer,
       meteoraPricer(rpc), signature => finalizedPayment(rpc, signature), join(dir, 'service.sqlite'));
   }

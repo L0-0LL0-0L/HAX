@@ -8,6 +8,13 @@ const sdkRoot = new URL('../', import.meta.resolve('@hax-agent/sdk'));
 const { verifyCard } = await import(new URL('src/lib/hax-crypto.js', sdkRoot));
 const pilot = JSON.parse(await readFile(new URL('../pilot.config.json', sdkRoot), 'utf8'));
 
+// getGenesisHash returns the full hash, not the shortened CAIP-2 chain identifier.
+export const MAINNET_GENESIS = '5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d';
+export async function assertMainnet(connection) {
+  if (await connection.getGenesisHash() !== MAINNET_GENESIS)
+    throw Error('RPC is not mainnet.');
+}
+
 export async function assertVolume(dir, mountInfo) {
   const path = resolve(dir);
   if (path === '/') throw Error('A dedicated persistent mount is required.');
