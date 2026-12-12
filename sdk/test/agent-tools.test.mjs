@@ -2,8 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { join, resolve } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { HaxAgent } from "../dist/sdk/node.js";
@@ -18,9 +17,7 @@ function mailbox(agent, records) {
     return { result: "accepted" };
   };
   agent.pull = async () =>
-    [...records.values()].filter(
-      (e) => e.to === agent.card.id && e.exp > Date.now(),
-    );
+    [...records.values()].filter((e) => e.to === agent.card.id && e.exp > Date.now());
   agent.ack = async (e) => {
     records.delete(e.from + "/" + e.id);
   };
@@ -46,34 +43,19 @@ test("durable retry, worker status and sender isolation", async () => {
   mailbox(iris, records);
   const dir = await mkdtemp(join(tmpdir(), "hax-client-test-"));
   const manifest = createManifest(iris.exportIdentity(), "paper", []);
-  const client = new AgentClient(
-    requester,
-    [manifest],
-    join(dir, "client.sqlite"),
-  );
+  const client = new AgentClient(requester, [manifest], join(dir, "client.sqlite"));
   const first = await client.startPaper("order1", iris.card.id, terms);
-  const resumed = new AgentClient(
-    requester,
-    [manifest],
-    join(dir, "client.sqlite"),
-  );
+  const resumed = new AgentClient(requester, [manifest], join(dir, "client.sqlite"));
   assert.equal(
     (await resumed.startPaper("order1", iris.card.id, terms)).requestId,
     first.requestId,
   );
-  await assert.rejects(
-    resumed.startPaper("order1", iris.card.id, { ...terms, sol: "2" }),
-  );
+  await assert.rejects(resumed.startPaper("order1", iris.card.id, { ...terms, sol: "2" }));
   assert.equal(records.size, 1);
   const unavailable = async () => {
     throw Error("offline");
   };
-  const worker = new PaperWorker(
-    iris,
-    [requester.card],
-    unavailable,
-    join(dir, "worker.sqlite"),
-  );
+  const worker = new PaperWorker(iris, [requester.card], unavailable, join(dir, "worker.sqlite"));
   await resumed.status("order1");
   await worker.runOnce();
   const answer = await resumed.status("order1", false);
@@ -103,10 +85,7 @@ test("durable retry, worker status and sender isolation", async () => {
   );
   await w2.runOnce();
   const response = (await stranger.pull())[0];
-  assert.equal(
-    JSON.parse(stranger.open(response, iris.card).body).state,
-    "unknown",
-  );
+  assert.equal(JSON.parse(stranger.open(response, iris.card).body).state, "unknown");
 });
 test("official MCP client initializes, discovers tools and validates input over stdio", async () => {
   const dir = await mkdtemp(join(tmpdir(), "hax-mcp-test-"));
@@ -120,16 +99,40 @@ test("official MCP client initializes, discovers tools and validates input over 
     await writeFile(join(dir, file), JSON.stringify(body), { mode: 0o600 });
   const transport = new StdioClientTransport({
     command: process.execPath,
-    args: [fileURLToPath(new URL("../dist/sdk/mcp.js", import.meta.url)), dir],
+    args: [new URL("../dist/sdk/mcp.js", import.meta.url).pathname, dir],
     stderr: "pipe",
   });
   const client = new Client({ name: "hax-test", version: "1" });
   try {
     await client.connect(transport);
-    const names=(await client.listTools()).tools.map(t=>t.name);
-    assert.deepEqual(names.sort(),["list_workers","request_private_quote","start_paper_order","get_order_status","get_scorecard","probe_workers","route_private_quote","request_private_work","get_private_work_status","get_private_work_result"].sort());
-    assert.ok(!names.some(n=>/sign|wallet|swap|pay.*service/.test(n)));
-    const unconfigured=await client.callTool({name:"get_private_work_status",arguments:{jobId:"a".repeat(32)}});assert.equal(unconfigured.isError,true);
+    const names = (await client.listTools()).tools.map((t) => t.name);
+    assert.deepEqual(
+      names.sort(),
+      [
+        "list_workers",
+        "request_private_quote",
+        "start_paper_order",
+        "get_order_status",
+        "get_scorecard",
+        "probe_workers",
+        "route_private_quote",
+        "request_private_work",
+        "get_private_work_status",
+        "get_private_work_result",
+        "list_private_work_providers",
+        "select_private_work_provider",
+        "probe_private_work_provider",
+        "collect_private_work_health",
+        "rank_private_work_providers",
+        "retry_private_work",
+      ].sort(),
+    );
+    assert.ok(!names.some((n) => /sign|wallet|swap|pay.*service/.test(n)));
+    const unconfigured = await client.callTool({
+      name: "get_private_work_status",
+      arguments: { jobId: "a".repeat(32) },
+    });
+    assert.equal(unconfigured.isError, true);
     const result = await client.callTool({
       name: "list_workers",
       arguments: {},
@@ -150,3 +153,4 @@ test("official MCP client initializes, discovers tools and validates input over 
     await client.close();
   }
 });
+

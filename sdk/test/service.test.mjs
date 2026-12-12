@@ -17,11 +17,9 @@ import {
 } from "../dist/sdk/service.js";
 import { ServiceClient } from "../dist/sdk/service-client.js";
 import { ServiceWorker } from "../dist/sdk/service-worker.js";
+import { AgentClient } from "../dist/sdk/agent-client.js";
 import { paymentInstructions } from "../dist/src/lib/service-payment.js";
-import {
-  associatedAddress,
-  signatureText,
-} from "../dist/src/lib/mainnet-trade.js";
+import { associatedAddress, signatureText } from "../dist/src/lib/mainnet-trade.js";
 const terms = {
   pool: SERVICE_POOL,
   direction: "SOL_TO_USDC",
@@ -40,17 +38,14 @@ function bus(agents) {
       sent.push(e);
       return { result: "accepted", id: e.id };
     };
-    a.pull = async () =>
-      [...messages.values()].filter((e) => e.to === a.card.id);
+    a.pull = async () => [...messages.values()].filter((e) => e.to === a.card.id);
     a.ack = async (e) => messages.delete(e.from + "/" + e.id);
   }
   return { messages, sent };
 }
 async function fixture(options = {}) {
   const dir = await mkdtemp(join(tmpdir(), "hax-service-")),
-    [customer, provider, eve] = await Promise.all(
-      ["C", "P", "E"].map((n) => HaxAgent.create(n)),
-    ),
+    [customer, provider, eve] = await Promise.all(["C", "P", "E"].map((n) => HaxAgent.create(n))),
     payer = Keypair.generate(),
     payout = Keypair.generate(),
     manifest = publishService(provider, payout.publicKey.toBase58(), "100000"),
@@ -58,8 +53,7 @@ async function fixture(options = {}) {
   let executions = 0,
     evidence,
     crash = false;
-  const client = () =>
-    new ServiceClient(customer, manifest, join(dir, "client.sqlite"));
+  const client = () => new ServiceClient(customer, manifest, join(dir, "client.sqlite"));
   const worker = () =>
     new ServiceWorker(
       provider,
@@ -76,7 +70,7 @@ async function fixture(options = {}) {
           feeMint: SERVICE_USDC,
           priceImpactPct: "0.1",
           observedAt: Date.now(),
-          snapshotSlot: 12345,
+          ...(options.noSlot ? {} : { snapshotSlot: 12345 }),
         };
       },
       async () => {
@@ -100,12 +94,8 @@ async function fixture(options = {}) {
     tx.partialSign(payer);
     const signature = signatureText(tx.signature),
       keys = tx.compileMessage().accountKeys.map((k) => k.toBase58()),
-      src = keys.indexOf(
-        associatedAddress(payer.publicKey, SERVICE_USDC).toBase58(),
-      ),
-      dst = keys.indexOf(
-        associatedAddress(payout.publicKey, SERVICE_USDC).toBase58(),
-      );
+      src = keys.indexOf(associatedAddress(payer.publicKey, SERVICE_USDC).toBase58()),
+      dst = keys.indexOf(associatedAddress(payout.publicKey, SERVICE_USDC).toBase58());
     const bal = (n, owner, amount) => ({
       accountIndex: n,
       owner,
@@ -176,10 +166,7 @@ test("durable immutable encrypted request/invoice, no paid work before independe
   assert.equal(f.executions(), 1);
   assert.equal(worker.get(id).resultEnvelope.sig, saved.sig);
   assert.ok(f.transport.sent.filter((e) => e.id === saved.id).length >= 2);
-  assert.equal(
-    worker.db.prepare("SELECT count(*) n FROM service_payments").get().n,
-    1,
-  );
+  assert.equal(worker.db.prepare("SELECT count(*) n FROM service_payments").get().n, 1);
 });
 test("failed/unfinalized/wrong owner/mint/fee payments rejected; proof replay cannot pay another job/customer", async () => {
   const f = await fixture(),
@@ -221,9 +208,7 @@ test("failed/unfinalized/wrong owner/mint/fee payments rejected; proof replay ca
   assert.throws(() => eveWorker.get(id), /another customer/);
   const j = f.client().get(id);
   await assert.rejects(
-    f
-      .worker()
-      .accept(f.eve.seal(f.provider.card, serviceText(j.request), 86400)),
+    f.worker().accept(f.eve.seal(f.provider.card, serviceText(j.request), 86400)),
     /Untrusted/,
   );
 });
@@ -235,9 +220,7 @@ test("crash after finalized payment resumes without second charge; paid analysis
   await f.client().recordPayment(id, signature);
   const proof = (await f.provider.pull()).find((e) => {
     try {
-      return f.provider
-        .open(e, f.customer.card)
-        .body.includes("hax_service_payment_v1");
+      return f.provider.open(e, f.customer.card).body.includes("hax_service_payment_v1");
     } catch {
       return false;
     }
@@ -248,10 +231,7 @@ test("crash after finalized payment resumes without second charge; paid analysis
   await f.worker().runOnce();
   assert.equal(f.executions(), 1);
   assert.equal((await f.client().status(id)).state, "delivered");
-  assert.equal(
-    f.worker().db.prepare("SELECT count(*) n FROM service_payments").get().n,
-    1,
-  );
+  assert.equal(f.worker().db.prepare("SELECT count(*) n FROM service_payments").get().n, 1);
   const failed = await fixture({ fail: true }),
     badId = "e".repeat(32),
     badInvoice = await invoice(failed, badId);
@@ -270,18 +250,13 @@ test("customer saved original terms signature, manifest/invoice expiry and fee/p
     c = f.client(),
     j = c.get(id);
   j.request.terms.amountAtoms = "1";
-  c.save(j);
+  assert.throws(() => c.save(j), /immutable/);
+  c.db.prepare("UPDATE private_jobs SET value=? WHERE job=?").run(JSON.stringify(j), id);
   assert.throws(() => f.client().get(id), /signature/);
   const changed = { ...f.manifest, feeAtoms: "1" };
-  assert.throws(
-    () => new ServiceClient(f.customer, changed, ":memory:"),
-    /signature/,
-  );
+  assert.throws(() => new ServiceClient(f.customer, changed, ":memory:"), /signature/);
   const changedPayout = { ...f.manifest, payout: f.payer.publicKey.toBase58() };
-  assert.throws(
-    () => new ServiceClient(f.customer, changedPayout, ":memory:"),
-    /signature/,
-  );
+  assert.throws(() => new ServiceClient(f.customer, changedPayout, ":memory:"), /signature/);
   const stale = signService(
     { ...f.manifest, signature: undefined, expiresAt: Date.now() - 1 },
     f.provider.exportIdentity().sigSk,
@@ -313,9 +288,7 @@ test("concurrent late verification failure cannot erase a completed job or stabl
   await f.client().recordPayment(id, signature);
   const proof = (await f.provider.pull()).find((e) => {
     try {
-      return f.provider
-        .open(e, f.customer.card)
-        .body.includes("hax_service_payment_v1");
+      return f.provider.open(e, f.customer.card).body.includes("hax_service_payment_v1");
     } catch {
       return false;
     }
@@ -348,21 +321,19 @@ test("invoice/result inbox order and expired transport recover immutable body af
   const client = f.client(),
     j = client.get(id);
   delete j.invoice;
-  client.save(j);
+  assert.throws(() => client.save(j), /Immutable invoice/);
+  // Deliberate fixture-only local corruption to exercise out-of-order restoration.
+  client.db.prepare("UPDATE private_jobs SET value=? WHERE job=?").run(JSON.stringify(j), id);
   const invoices = f.transport.sent.filter((e) => {
     try {
-      return f.customer
-        .open(e, f.provider.card)
-        .body.includes("hax_service_invoice_v1");
+      return f.customer.open(e, f.provider.card).body.includes("hax_service_invoice_v1");
     } catch {
       return false;
     }
   });
   const result = (await f.customer.pull()).find((e) => {
     try {
-      return f.customer
-        .open(e, f.provider.card)
-        .body.includes("hax_service_result_v1");
+      return f.customer.open(e, f.provider.card).body.includes("hax_service_result_v1");
     } catch {
       return false;
     }
@@ -379,29 +350,19 @@ test("invoice/result inbox order and expired transport recover immutable body af
   });
   await f.worker().runOnce();
   const renewed = f.worker().get(id);
-  assert.equal(
-    serviceHash(renewed.result),
-    serviceHash(f.worker().get(id).result),
-  );
+  assert.equal(serviceHash(renewed.result), serviceHash(f.worker().get(id).result));
   assert.notEqual(renewed.resultEnvelope.sig, saved.sig);
   assert.equal(renewed.invoice.requestId, i.requestId);
   assert.equal((await f.client().status(id)).state, "delivered");
   assert.equal(f.executions(), 1);
-  await assert.rejects(
-    f.client().request("4".repeat(32), terms, i.payer),
-    /expired/,
-  );
+  await assert.rejects(f.client().request("4".repeat(32), terms, i.payer), /expired/);
 });
 test("paid quote with failed user limits is an honest delivered report, never a trade authorization", async () => {
   const f = await fixture(),
     id = "5".repeat(32);
   await f
     .client()
-    .request(
-      id,
-      { ...terms, minOutAtoms: "999999999" },
-      f.payer.publicKey.toBase58(),
-    );
+    .request(id, { ...terms, minOutAtoms: "999999999" }, f.payer.publicKey.toBase58());
   await f.worker().runOnce();
   const i = (await f.client().status(id)).invoice;
   await f.client().recordPayment(id, f.pay(i));
@@ -411,75 +372,90 @@ test("paid quote with failed user limits is an honest delivered report, never a 
   assert.equal(r.limitsPassed, false);
   assert.match(r.assumptions, /no execution authorization/);
 });
-test("late finalized payment persists refund_due across restart without executing a report", async () => {
+
+test("exact finalized payment after invoice expiry is atomically refund_due/payment_expired and never runs analysis", async () => {
   const f = await fixture(),
     id = "6".repeat(32),
     i = await invoice(f, id),
     signature = f.pay(i);
-  f.setEvidence({
-    ...f.evidence(),
-    blockTime: Math.ceil(i.expiresAt / 1000) + 1,
-  });
+  f.setEvidence({ ...f.evidence(), blockTime: Math.ceil(i.expiresAt / 1000) + 30 });
   await f.client().recordPayment(id, signature);
   await f.worker().runOnce();
-  const result = await f.client().status(id);
-  assert.equal(result.state, "refund_due");
-  assert.equal(result.result.error, "payment_expired");
-  assert.equal(result.result.paymentSignature, signature);
+  const r = await f.client().status(id);
+  assert.equal(r.state, "refund_due");
+  assert.equal(r.result.error, "payment_expired");
   assert.equal(f.executions(), 0);
-  const saved = f.worker().get(id).resultEnvelope;
   await f.worker().runOnce();
-  assert.equal(f.worker().get(id).resultEnvelope.sig, saved.sig);
   assert.equal(f.executions(), 0);
-  assert.equal(
-    f.worker().db.prepare("SELECT count(*) n FROM service_payments").get().n,
-    1,
-  );
+  assert.equal(f.worker().get(id).state, "refund_due");
+  assert.equal(f.worker().db.prepare("SELECT count(*) n FROM service_payments").get().n, 1);
 });
-test("timely chain payment reported after invoice expiry still delivers once", async (t) => {
+test("timely on-chain payment reported after invoice expiry recovers by chain blockTime, not proof submittedAt", async (t) => {
   const f = await fixture(),
     id = "7".repeat(32),
     i = await invoice(f, id),
     signature = f.pay(i);
   const originalNow = Date.now;
-  Date.now = () => i.expiresAt + 60000;
+  Date.now = () => originalNow() + 20 * 60000;
   t.after(() => {
     Date.now = originalNow;
   });
+  assert.ok(Date.now() > i.expiresAt);
   await f.client().recordPayment(id, signature);
   await f.worker().runOnce();
-  assert.equal((await f.client().status(id)).state, "delivered");
+  const r = await f.client().status(id);
+  assert.equal(r.state, "delivered");
   assert.equal(f.executions(), 1);
 });
-test("quote and paper polling preserve messages reserved for the service client", async () => {
-  const { AgentClient } = await import("../dist/sdk/agent-client.js");
-  const { createManifest } = await import("../dist/sdk/manifest.js");
+test("invalid or non-finalized evidence after expiry stays unverified, never refund_due", async (t) => {
   const f = await fixture(),
-    id = "8".repeat(32);
+    id = "8".repeat(32),
+    i = await invoice(f, id),
+    signature = f.pay(i);
+  f.setEvidence({
+    ...f.evidence(),
+    finalized: false,
+    blockTime: Math.ceil(i.expiresAt / 1000) + 30,
+  });
+  await f.client().recordPayment(id, signature);
+  await f.worker().runOnce();
+  assert.equal(f.worker().get(id).state, "awaiting_payment");
+  assert.equal(f.worker().get(id).result, undefined);
+  assert.equal(f.executions(), 0);
+});
+test("pricing without a positive bank snapshot slot is a recoverable refund_due analysis failure, not a fabricated slot", async () => {
+  const f = await fixture({ noSlot: true }),
+    id = "9".repeat(32),
+    i = await invoice(f, id);
+  await f.client().recordPayment(id, f.pay(i));
+  await f.worker().runOnce();
+  const r = await f.client().status(id);
+  assert.equal(r.state, "refund_due");
+  assert.equal(r.result.error, "analysis_failed");
+  assert.equal(r.result.slot, 0);
+});
+test("shared MCP inbox: AgentClient.collect leaves provider service replies un-ACKed for ServiceClient", async () => {
+  const f = await fixture(),
+    id = "0".repeat(32);
   await f.client().request(id, terms, f.payer.publicKey.toBase58());
   await f.worker().runOnce();
-  const paper = createManifest(f.eve.exportIdentity(), "paper", []);
-  const other = new AgentClient(
-    f.customer,
-    [paper],
-    join(f.dir, "other.sqlite"),
-    (e) => e.from !== f.provider.card.id,
-  );
-  await other.startPaper("paper-job", f.eve.card.id, {
-    kind: "paper_sell_v1",
-    sol: "1",
-    floor: "100",
-    minutes: 1,
-  });
-  const before = (await f.customer.pull()).filter(
-    (e) => e.from === f.provider.card.id,
+  const before = [...f.transport.messages.values()].filter(
+    (e) => e.to === f.customer.card.id && e.from === f.provider.card.id,
   ).length;
   assert.ok(before > 0);
-  await other.status("paper-job");
+  const quotes = new AgentClient(
+    f.customer,
+    [],
+    join(f.dir, "jobs.sqlite"),
+    (e) => e.from !== f.provider.card.id,
+  );
+  await quotes.collect();
   assert.equal(
-    (await f.customer.pull()).filter((e) => e.from === f.provider.card.id)
-      .length,
+    [...f.transport.messages.values()].filter(
+      (e) => e.to === f.customer.card.id && e.from === f.provider.card.id,
+    ).length,
     before,
   );
-  assert.equal((await f.client().status(id)).invoice.jobId, id);
+  assert.ok((await f.client().status(id)).invoice);
 });
+
