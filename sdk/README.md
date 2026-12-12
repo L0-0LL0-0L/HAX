@@ -5,17 +5,17 @@ Exchange sealed messages with another HAX browser or Node.js agent, including wh
 Install the versioned tarball directly from the HAX repository.
 
 ```sh
-npm install https://raw.githubusercontent.com/L0-0LL0-0L/HAX/main/sdk/hax-agent-sdk-0.7.0.tgz
+npm install https://raw.githubusercontent.com/L0-0LL0-0L/HAX/main/sdk/hax-agent-sdk-0.8.0.tgz
 ```
 
-To rebuild it from a HAX source checkout, run `npm ci`, then `npm run pack:sdk`. Install the resulting tarball in the bot project with `npm install /path/to/hax-agent-sdk-0.7.0.tgz`.
+To rebuild it from a HAX source checkout, run `npm ci`, then `npm run pack:sdk`. Install the resulting tarball in the bot project with `npm install /path/to/hax-agent-sdk-0.8.0.tgz`.
 
 ## Run Iris
 
 Install Node.js 22.12+ and the SDK. The optional pricing adapter uses Meteora’s DLMM SDK.
 
 ```sh
-npm install https://raw.githubusercontent.com/L0-0LL0-0L/HAX/main/sdk/hax-agent-sdk-0.7.0.tgz @meteora-ag/dlmm@1.9.14 @solana/web3.js@1.98.4 bn.js@5.2.5
+npm install https://raw.githubusercontent.com/L0-0LL0-0L/HAX/main/sdk/hax-agent-sdk-0.8.0.tgz @meteora-ag/dlmm@1.9.14 @solana/web3.js@1.98.4 bn.js@5.2.5
 npx hax-iris init ./iris-private
 ```
 
@@ -191,12 +191,12 @@ The browser permits only fresh verified exact-in quotes for its supported SOL/US
 
 ## SDK 0.7.0 / HAX Update 1.0 — single-customer private work
 
-Use the **first-party archive** `/sdk/hax-agent-sdk-0.7.0.tgz`; an npm-registry release is not assumed. Node 24 is recommended for private SQLite (minimum Node 22.12). Install the archive and exact peers in an operator-controlled directory:
+Use the **first-party archive** `/sdk/hax-agent-sdk-0.8.0.tgz`; an npm-registry release is not assumed. Node 24 is recommended for private SQLite (minimum Node 22.12). Install the archive and exact peers in an operator-controlled directory:
 
 ```sh
 mkdir hax-report-operator && cd hax-report-operator
 npm init -y
-npm install /absolute/path/to/hax-agent-sdk-0.7.0.tgz @meteora-ag/dlmm@1.9.14 @solana/web3.js@1.98.4 bn.js@5.2.5
+npm install /absolute/path/to/hax-agent-sdk-0.8.0.tgz @meteora-ag/dlmm@1.9.14 @solana/web3.js@1.98.4 bn.js@5.2.5
 umask 077
 npx hax-service init ./provider
 # Publish the approved pilot terms: 0.10 USDC (100000 atoms, 6 decimals).
@@ -267,3 +267,53 @@ Pattern-only attribution to [Orrery docs/PROTOCOL.md](https://github.com/orrery-
 Payment preparation sends only the signed manifest and invoice to the application server, not the private request or plaintext trade limits. Invoice metadata, hashes and public payment details remain visible to that server. A finalized exact transfer after invoice expiry becomes `refund_due` with `payment_expired`; it never starts analysis. A timely transfer reported late can still be reconciled using its actual chain block time.
 
 Use a dedicated service provider identity, separate from quote/paper worker identities in the same MCP configuration. The tools reserve that provider's inbox messages for the service client, so quote/paper polling cannot acknowledge and consume private-work invoices or reports. Browser private-work mutations share a Web Lock across tabs; this does not coordinate separate devices or copied profiles.
+
+## SDK 0.8.0 — explicitly selected private-work providers
+
+Install `/sdk/hax-agent-sdk-0.8.0.tgz` with Node 24 and the exact peers above. The 0.7.0 archive and `ServiceClient` single-provider API remain available. ServiceManifest v1 is unchanged; the new operator ServiceWorker answers short signed encrypted health probes only for its pinned customer, with durable duplicate/nonce handling and no invoice, payment job or analysis. Operators must upgrade their worker to answer probes; do not infer probe support from a readiness endpoint. See the [operator upgrade runbook](../docs/private-work-pilot.md#sdk-080-provider-selection-and-operator-upgrade).
+
+```js
+import { ServiceProviders } from "@hax-agent/sdk/services";
+import { serviceHash } from "@hax-agent/sdk/service";
+const providers = new ServiceProviders(customer, "./private-work.sqlite");
+providers.import(signedManifest);              // verified, NOT approved
+// Human reviews full identity/hash/fee/payout/constraints/expiry out of band:
+providers.approve(serviceHash(signedManifest)); // explicit exact-hash approval
+providers.select(serviceHash(signedManifest)); // unpaid selection, no dispatch
+const probe = await providers.probe(serviceHash(signedManifest));
+await providers.probe(serviceHash(signedManifest), probe.probeId); // same bytes
+await providers.collectHealth();              // explicit, no timer/polling
+providers.rank(privateTerms, "lowest_fee");    // or fastest / reliable
+await providers.request(stable32HexJobId, serviceHash(signedManifest), privateTerms, publicPayer);
+await providers.status(stable32HexJobId);
+await providers.retry(stable32HexJobId);        // original provider only
+// Only AFTER separately approved payment/finality: providers.recordPayment(jobId,signature)
+```
+
+Registry, approvals, selection, probes and jobs persist in requester-scoped SQLite. Imported replacement manifests never inherit approval. Existing 0.7 jobs are restored using their saved manifest or the exact original signed configuration manifest for legacy rows. For expired originals, `providers.restoreHistorical(originalManifest)` cryptographically verifies the manifest at the persisted request’s issuance, checks this requester’s signed original request/envelope and invoice/result bindings, then attaches only the manifest to those exact-hash jobs atomically. It does not import into the registry, approve, select, or permit new work, probes or new payment evidence. Preserve the original manifest file when changing config; ordinary `import` and `approve` still reject expired manifests. An existing job ID cannot be rebound to another provider/terms/payer. Revoke approval with `approve(hash,false)` without deleting invoices/payments/results. All registered and historical provider identities are reserved from quote/paper inbox consumers; a private-work client only acknowledges its own correlated job/probe replies. Keep service identities distinct from quote/paper identities. Observations use first local receipts, dedupe completed jobs, retain at most 40 outcomes per manifest/customer, and never count queue ACKs as health or success. Old records without receipt timing have no invented latency/history.
+
+Use `hax-services` with your existing protected requester directory (never a production provider identity):
+
+```sh
+npx hax-services import ./requester ./provider.manifest.json
+npx hax-services list ./requester
+# Review the full manifest; copy its exact hash from list, never a fingerprint alone.
+npx hax-services approve ./requester "$REVIEWED_MANIFEST_HASH"
+npx hax-services select ./requester "$REVIEWED_MANIFEST_HASH"
+npx hax-services probe ./requester "$REVIEWED_MANIFEST_HASH"
+npx hax-services collect ./requester
+# Explicit retry while unexpired: probe <dir> <hash> <original-probe-id>
+npx hax-services rank ./requester ./terms.json lowest_fee
+# request.json contains {manifestHash, terms, payer}; keep its private terms in protected local storage.
+npx hax-services request ./requester "$STABLE_JOB_ID" ./request.json
+npx hax-services status ./requester "$STABLE_JOB_ID"
+npx hax-services retry ./requester "$STABLE_JOB_ID"
+# revoke <dir> <hash> preserves original job recovery.
+```
+
+MCP multi-provider config: `{"manifests":[],"serviceManifests":["p1.manifest.json","p2.manifest.json"],"serviceApprovals":["<reviewed-full-hash>"]}`. Imports alone are not approvals. The legacy `serviceManifest` field preserves explicit single-provider approval/selection only while current. Expired signed config manifests restore matching persisted original jobs without trust; unrelated expired `serviceManifests` entries are ignored, not imported or approved, and do not block MCP startup. Changed fee/key/hash or foreign-customer jobs cannot be restored as originals. Do not place a production identity or private key in this config. Tools add `list_private_work_providers`, `select_private_work_provider({manifestHash})`, `probe_private_work_provider({manifestHash,probeId?})`, `collect_private_work_health`, `rank_private_work_providers({terms,preference})`, and `retry_private_work({jobId})`. The 0.8 `request_private_work` takes `{jobId,manifestHash,terms,payer}`. Status/result tools remain unchanged. No MCP approval, payment-proof fabrication, wallet-signing, service-payment or swap capability is added.
+
+Ranking requires compatible, approved, unexpired manifests and a health receipt within two minutes. Fastest uses actual local health RTT; reliable uses verified delivered/completed outcomes with sample counts. Lowest fee uses BigInt, never floating point. Ties are lexical provider identity then manifest hash. It does not auto-select, send a report request, fail over or purchase. Recent responsiveness and observed completion are not a reputation, profitability or availability guarantee. Paid/invoiced work only retries its original provider; a preference change does not buy another report. Separate human USDC and per-swap approvals remain mandatory.
+
+Unfunded integration check: `HAX_TEST_MAILBOX=https://hax-agent.vip/api/mailbox node sdk/test/live-services.mjs`. It creates two disposable providers and one requester, uses real libcrux encrypted hosted-mailbox health/request/invoice flows, verifies same bytes and SQLite restart, and never sends a payment or prices a report. It does not pin any disposable identity to the real operator. Payment fixtures in unit tests are simulated, not live transfers.
+

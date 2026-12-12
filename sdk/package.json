@@ -1,6 +1,6 @@
 {
   "name": "@hax-agent/sdk",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "Private HAX worker routing and fixed-price pre-trade reports; operator-run, no wallet tools",
   "type": "module",
   "exports": {
@@ -35,6 +35,10 @@
     "./service-worker": {
       "types": "./dist/sdk/service-worker.d.ts",
       "import": "./dist/sdk/service-worker.js"
+    },
+    "./services": {
+      "types": "./dist/sdk/services.d.ts",
+      "import": "./dist/sdk/services.js"
     }
   },
   "types": "./dist/sdk/node.d.ts",
@@ -62,7 +66,8 @@
   "bin": {
     "hax-iris": "./dist/sdk/iris.js",
     "hax-mcp": "./dist/sdk/mcp.js",
-    "hax-service": "./dist/sdk/service-cli.js"
+    "hax-service": "./dist/sdk/service-cli.js",
+    "hax-services": "./dist/sdk/services-cli.js"
   },
   "peerDependencies": {
     "@meteora-ag/dlmm": "1.9.14",
@@ -86,3 +91,4 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   }
 }
+

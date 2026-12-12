@@ -1,10 +1,7 @@
 import { DatabaseSync } from "node:sqlite";
 import { randomBytes } from "node:crypto";
 import { HaxAgent, type Envelope } from "./node.js";
-import {
-  verifyEnvelope,
-  open as openHistorical,
-} from "../src/lib/hax-crypto.js";
+import { verifyEnvelope, open as openHistorical } from "../src/lib/hax-crypto.js";
 import { verifyProvider } from "./service.js";
 import {
   serviceHash,
@@ -22,7 +19,10 @@ import {
   type ServiceResult,
   type ServiceNotice,
 } from "../src/lib/service-wire.js";
-type ClientJob = {
+export type ClientJob = {
+  manifest?: ServiceManifest;
+  dispatchedAt?: number;
+  receivedAt?: number;
   request: ServiceRequest;
   envelope: Envelope;
   invoice?: ServiceInvoice;
@@ -39,18 +39,17 @@ export class ServiceClient {
     readonly agent: HaxAgent,
     readonly approved: ServiceManifest,
     dbPath: string,
+    readonly beforeNewJob: () => void = () => {},
   ) {
     verifyProvider(approved, Math.min(Date.now(), approved.expiresAt - 1));
     this.db = new DatabaseSync(dbPath);
     this.db.exec(
-      "PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS private_jobs(job TEXT PRIMARY KEY,customer TEXT NOT NULL,value TEXT NOT NULL); CREATE TABLE IF NOT EXISTS private_inbox(id TEXT PRIMARY KEY,envelope TEXT NOT NULL,payload TEXT);",
+      "PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000; CREATE TABLE IF NOT EXISTS private_jobs(job TEXT PRIMARY KEY,customer TEXT NOT NULL,value TEXT NOT NULL); CREATE TABLE IF NOT EXISTS private_inbox(id TEXT PRIMARY KEY,envelope TEXT NOT NULL,payload TEXT);",
     );
     if (
-      !(
-        this.db.prepare("PRAGMA table_info(private_inbox)").all() as {
-          name: string;
-        }[]
-      ).some((c) => c.name === "payload")
+      !(this.db.prepare("PRAGMA table_info(private_inbox)").all() as { name: string }[]).some(
+        (c) => c.name === "payload",
+      )
     )
       this.db.exec("ALTER TABLE private_inbox ADD COLUMN payload TEXT");
   }
@@ -62,11 +61,10 @@ export class ServiceClient {
     if (row.customer !== this.agent.card.id)
       throw Error("Private job belongs to another customer.");
     const j = JSON.parse(row.value) as ClientJob;
-    bindRequest(
-      j.request,
-      this.approved,
-      Math.min(Date.now(), j.request.expiresAt - 1),
-    );
+    const manifest = j.manifest ?? this.approved;
+    if (serviceHash(manifest) !== j.request.manifestHash)
+      throw Error("Historical manifest required; never rebind an old job.");
+    bindRequest(j.request, manifest, Math.min(Date.now(), j.request.expiresAt - 1));
     if (
       !verifyEnvelope(j.envelope) ||
       j.envelope.from !== this.agent.card.id ||
@@ -77,11 +75,43 @@ export class ServiceClient {
     return j;
   }
   save(j: ClientJob) {
-    this.db
-      .prepare(
-        "INSERT INTO private_jobs VALUES(?,?,?) ON CONFLICT(job) DO UPDATE SET value=excluded.value",
-      )
-      .run(j.request.jobId, this.agent.card.id, JSON.stringify(j));
+    this.db.exec("BEGIN IMMEDIATE");
+    try {
+      const old = this.db
+        .prepare("SELECT customer,value FROM private_jobs WHERE job=?")
+        .get(j.request.jobId) as { customer: string; value: string } | undefined;
+      if (old) {
+        const previous = JSON.parse(old.value) as ClientJob;
+        if (
+          old.customer !== this.agent.card.id ||
+          serviceHash(previous.request) !== serviceHash(j.request) ||
+          previous.envelope.sig !== j.envelope.sig
+        )
+          throw Error("Private job immutable binding conflict.");
+        if (previous.invoice && serviceHash(previous.invoice) !== serviceHash(j.invoice))
+          throw Error("Immutable invoice conflict.");
+        if (previous.result && serviceHash(previous.result) !== serviceHash(j.result))
+          throw Error("Immutable result conflict.");
+        if (previous.paymentSignature && previous.paymentSignature !== j.paymentSignature)
+          throw Error("Immutable payment conflict.");
+        if (previous.proof && !j.proof) throw Error("Saved payment proof cannot be lost.");
+      } else {
+        this.beforeNewJob();
+        if (
+          (this.db.prepare("SELECT count(*) n FROM private_jobs").get() as { n: number }).n >= 1000
+        )
+          throw Error("Private job capacity reached.");
+      }
+      this.db
+        .prepare(
+          "INSERT INTO private_jobs VALUES(?,?,?) ON CONFLICT(job) DO UPDATE SET value=excluded.value",
+        )
+        .run(j.request.jobId, this.agent.card.id, JSON.stringify(j));
+      this.db.exec("COMMIT");
+    } catch (e) {
+      this.db.exec("ROLLBACK");
+      throw e;
+    }
   }
   async request(jobId: string, terms: ServiceTerms, payer: string) {
     const m = verifyProvider(this.approved);
@@ -116,10 +146,11 @@ export class ServiceClient {
         ),
         m,
       );
-      j = {
-        request: r,
-        envelope: this.agent.seal(m.card, serviceText(r), 86400),
-      };
+      j = { manifest: m, request: r, envelope: this.agent.seal(m.card, serviceText(r), 86400) };
+      this.save(j);
+    }
+    if (!j.dispatchedAt) {
+      j.dispatchedAt = Date.now();
       this.save(j);
     }
     await this.agent.deliver(j.envelope);
@@ -128,6 +159,7 @@ export class ServiceClient {
   async recordPayment(jobId: string, signature: string) {
     const j = this.get(jobId);
     if (!j?.invoice) throw Error("Collect bound invoice first.");
+    if (!j.paymentSignature) verifyProvider(this.approved);
     if (j.paymentSignature && j.paymentSignature !== signature)
       throw Error("Payment proof cannot change; reconcile original payment.");
     if (!j.proof) {
@@ -159,15 +191,9 @@ export class ServiceClient {
     if (!j.proof) return;
     if (j.proof.exp <= Date.now()) {
       if (!j.proofBody)
-        throw Error(
-          "Expired proof needs original signed payment evidence recovery.",
-        );
+        throw Error("Expired proof needs original signed payment evidence recovery.");
       bindProof(j.proofBody, j.invoice!);
-      j.proof = this.agent.seal(
-        this.approved.card,
-        serviceText(j.proofBody),
-        86400,
-      );
+      j.proof = this.agent.seal(this.approved.card, serviceText(j.proofBody), 86400);
       this.save(j);
     }
     await this.agent.deliver(j.proof);
@@ -185,25 +211,51 @@ export class ServiceClient {
       let p;
       try {
         p = parseServiceText(this.agent.open(e, this.approved.card));
+        if (
+          p.jobId !== jobId ||
+          p.kind === "hax_service_health_v1" ||
+          p.kind === "hax_service_probe_v1"
+        )
+          continue;
+        for (const k of [
+          "customer",
+          "provider",
+          "manifestHash",
+          "service",
+          "termsHash",
+          "feeAtoms",
+        ] as const)
+          if (p[k] !== j.request[k]) throw Error("Foreign service reply.");
+        if (p.kind === "hax_service_invoice_v1")
+          bindInvoice(
+            p,
+            j.request,
+            this.approved,
+            j.envelope.id,
+            Math.min(Date.now(), p.expiresAt - 1),
+          );
+        if (p.kind === "hax_service_result_v1" && j.invoice) {
+          bindResult(p, j.request, j.invoice);
+          if (p.paymentSignature !== j.paymentSignature) throw Error("Foreign payment result.");
+        }
       } catch {
         continue;
       }
       // Save authenticated parsed payload AND ciphertext before ACK; transport expiry cannot erase a receipt.
       this.db
-        .prepare(
-          "INSERT OR IGNORE INTO private_inbox(id,envelope,payload) VALUES(?,?,?)",
-        )
+        .prepare("INSERT OR IGNORE INTO private_inbox(id,envelope,payload) VALUES(?,?,?)")
         .run(e.id, JSON.stringify(e), JSON.stringify(p));
       await this.agent.ack(e);
     }
     const messages = [];
-    for (const row of this.db
-      .prepare("SELECT id,envelope,payload FROM private_inbox")
-      .all() as { id: string; envelope: string; payload: string | null }[]) {
+    for (const row of this.db.prepare("SELECT id,envelope,payload FROM private_inbox").all() as {
+      id: string;
+      envelope: string;
+      payload: string | null;
+    }[]) {
       try {
         let p;
-        if (row.payload)
-          p = parseServiceText({ kind: "text", body: row.payload });
+        if (row.payload) p = parseServiceText({ kind: "text", body: row.payload });
         else {
           const e = JSON.parse(row.envelope) as Envelope;
           p = parseServiceText(
@@ -223,9 +275,7 @@ export class ServiceClient {
         /* malformed/expired old transport cannot block newer authenticated data */
       }
     }
-    for (const p of messages.filter(
-      (p) => p.kind === "hax_service_invoice_v1",
-    )) {
+    for (const p of messages.filter((p) => p.kind === "hax_service_invoice_v1")) {
       if (p.kind !== "hax_service_invoice_v1") continue;
       const i = bindInvoice(
         p,
@@ -239,9 +289,7 @@ export class ServiceClient {
       j.invoice = i;
       this.save(j);
     }
-    for (const p of messages.filter(
-      (p) => p.kind !== "hax_service_invoice_v1",
-    )) {
+    for (const p of messages.filter((p) => p.kind !== "hax_service_invoice_v1")) {
       if (p.kind === "hax_service_notice_v1" && j.invoice) {
         for (const k of [
           "customer",
@@ -252,8 +300,7 @@ export class ServiceClient {
           "feeAtoms",
         ] as const)
           if (p[k] !== j.request[k]) throw Error("Status binding mismatch.");
-        if (p.invoiceHash !== serviceHash(j.invoice))
-          throw Error("Status invoice mismatch.");
+        if (p.invoiceHash !== serviceHash(j.invoice)) throw Error("Status invoice mismatch.");
         if (
           j.notice &&
           p.sequence === j.notice.sequence &&
@@ -264,10 +311,10 @@ export class ServiceClient {
       }
       if (p.kind === "hax_service_result_v1" && j.invoice) {
         const r = bindResult(p, j.request, j.invoice);
-        if (r.paymentSignature !== j.paymentSignature)
-          throw Error("Report payment mismatch.");
+        if (r.paymentSignature !== j.paymentSignature) throw Error("Report payment mismatch.");
         if (j.result && serviceHash(r) !== serviceHash(j.result))
           throw Error("Conflicting report.");
+        if (!j.result) j.receivedAt = Date.now();
         j.result = r;
       }
     }
@@ -313,3 +360,4 @@ export class ServiceClient {
     return randomBytes(16).toString("hex");
   }
 }
+
