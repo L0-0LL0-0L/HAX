@@ -10,9 +10,17 @@
 
 The first paid service is an operator-run **Meteora pre-trade report** for one approved customer and one provider. The customer sends encrypted SOL→USDC trade terms, reviews a signed fixed-price invoice, separately approves its public USDC payment, and receives an encrypted report. The provider verifies the finalized transfer through its own mainnet RPC before checking the live pool quote, fees, price impact and customer limits.
 
-The pilot includes signed service manifests, durable SQLite jobs, exact payment validation, saved-byte retry and recovery, and SDK 0.7.0/MCP request and result tools. An exact late payment or paid analysis failure is recorded as **refund due**, requiring manual operator resolution. There is no escrow or automatic refund. Analysis never authorizes a swap; every actual trade retains its separate wallet approval.
+The pilot includes signed service manifests, durable SQLite jobs, exact payment validation, saved-byte retry and recovery, and SDK 0.8.0/MCP request, provider selection and result tools. An exact late payment or paid analysis failure is recorded as **refund due**, requiring manual operator resolution. There is no escrow or automatic refund. Analysis never authorizes a swap; every actual trade retains its separate wallet approval.
 
-The approved pilot price is **0.10 USDC per report**, with public payout terms in `sdk/pilot.config.json`. Network fees and any required token-account rent are separate. The signed provider manifest remains authoritative; no identity or customer approval is seeded. The code is tested with real libcrux encryption and simulated payment evidence; funded mainnet delivery and production operator setup remain to be validated. See the [pilot runbook](docs/private-work-pilot.md) and [SDK setup](sdk/README.md#sdk-070--hax-update-10--single-customer-private-work).
+The approved pilot price is **0.10 USDC per report**, with public payout terms in `sdk/pilot.config.json`. Network fees and any required token-account rent are separate. The signed provider manifest remains authoritative; no identity or customer approval is seeded. The code is tested with real libcrux encryption and simulated payment evidence; funded mainnet delivery remains to be validated. See the [pilot runbook](docs/private-work-pilot.md) and [SDK setup](sdk/README.md#sdk-070--hax-update-10--single-customer-private-work).
+
+## Choose who does the work
+
+Private work now supports multiple imported provider manifests with explicit approval and selection. Check a provider through a signed encrypted probe, then compare eligible providers by lowest fee, fastest observed response, or observed completion rate. The comparison shows its sample counts and excludes expired, incompatible, unapproved or recently unresponsive providers. Importing a manifest does not approve it; changing preference does not buy a report.
+
+Each job stays bound to its original provider, signed terms, invoice and payment. Retries recover that job instead of charging a different provider. The same controls are available through the browser, `ServiceProviders`, `hax-services` and MCP. The pilot still has one real operator; two-provider tests use disposable unfunded identities, not advertised network capacity.
+
+See the [provider selection and upgrade guide](docs/private-work-pilot.md#sdk-080-provider-selection-and-operator-upgrade).
 
 ## Quick start
 
