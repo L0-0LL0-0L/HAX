@@ -1,6 +1,6 @@
 # Persistent HAX report provider
 
-This service runs the reviewed SDK 0.7.0 private-work worker. It charges the approved **0.10 USDC** report fee to the configured public payout wallet. It has no trading wallet or wallet signing endpoint. Customer payment and any later swap require separate wallet approvals.
+This service runs the reviewed SDK 0.8.0 private-work worker. It charges the approved **0.10 USDC** report fee to the configured public payout wallet. It has no trading wallet or wallet signing endpoint. Customer payment and any later swap require separate wallet approvals.
 
 ## Deployment specification
 
@@ -10,7 +10,7 @@ This service runs the reviewed SDK 0.7.0 private-work worker. It charges the app
 | Build context | Repository root |
 | Dockerfile | `deploy/provider/Dockerfile` |
 | Runtime | Node 24, one continuously running replica |
-| Persistent volume | Mount at `/data`; start with 1 GB |
+| Persistent volume | Existing mounted `/data` volume; retain its size and contents |
 | Autosleep | Disabled |
 | Health check | `/healthz` (process liveness only) |
 | Readiness | `/readyz` (503 until configured and polling) |
@@ -52,3 +52,11 @@ The application code and local fixture tests do not establish that funded delive
 ## Local checks
 
 Run `npm ci --ignore-scripts && npm test` in this directory. Tests use disposable unfunded identities and temporary state. Build the image from the repository root with `docker build -f deploy/provider/Dockerfile .` when Docker is available. These checks do not deploy, transfer USDC or execute trades.
+
+## SDK 0.8.0 upgrade snapshot
+
+Before starting the upgraded worker, the runtime makes a one-time protected copy at `/data/backups/before-sdk-0.8.0`. It copies the existing identity, signed manifest and customer card, and uses SQLite's backup API for a coherent database copy, including committed WAL data. Files have mode 0600; the snapshot directory has mode 0700. A completed snapshot is never overwritten on restart. Failure stops startup before the worker opens the database.
+
+This is a local rollback checkpoint on the **same volume**, not an offsite or disaster-recovery backup. It does not rotate keys, renew terms, change the customer or reset invoices. Retain independent private backups through your hosting procedures.
+
+For rollback, first stop the worker. Preserve a fresh coherent copy of current state and reconcile any jobs/payments created since the upgrade before restoring anything. Reverting the image alone is preferable if its old schema remains compatible. Never restore a stale database over newer payment records or delete identity files to force startup. A restore needs the original matching identity, manifest, customer and database together, with no other process using the database.

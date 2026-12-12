@@ -5,6 +5,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { HaxAgent } from '@hax-agent/sdk';
 import { prepareState, assertVolume, assertMainnet, publicStatus } from './runtime.mjs';
+import { DatabaseSync } from 'node:sqlite';
+import { snapshotBeforeRoutingUpgrade } from './snapshot.mjs';
 
 test('accepts the full mainnet genesis hash and rejects truncated or other networks', async () => {
   const rpc = hash => ({ getGenesisHash: async () => hash });
@@ -67,4 +69,29 @@ test('readiness requires a customer, fresh poll and unexpired terms', () => {
   assert.equal(publicStatus(state, 200001).ready, false);
   assert.equal(publicStatus({ ...state, stopping: true }, 110000).ready, false);
   assert.equal(JSON.stringify(publicStatus(state, 110000)).includes('customer'), false);
+});
+
+test('upgrade snapshot retains protected identity and a coherent WAL database without overwriting on restart', async t => {
+  const volume = await temp(t), dir = join(volume, 'provider');
+  const customer = await HaxAgent.create('Disposable upgrade customer');
+  const first = await prepareState({ dir, initialize: true, customerJson: JSON.stringify(customer.card) });
+  const db = new DatabaseSync(join(dir, 'service.sqlite'));
+  db.exec("PRAGMA journal_mode=WAL; CREATE TABLE historical_job(id TEXT); INSERT INTO historical_job VALUES ('original')");
+  try {
+    assert.equal(await snapshotBeforeRoutingUpgrade(volume, dir), true);
+    const target = join(volume, 'backups', 'before-sdk-0.8.0');
+    assert.equal((await stat(target)).mode & 0o777, 0o700);
+    assert.equal((await stat(join(target, 'identity.json'))).mode & 0o777, 0o600);
+    assert.equal((await stat(join(target, 'service.sqlite'))).mode & 0o777, 0o600);
+    assert.deepEqual(JSON.parse(await readFile(join(target, 'identity.json'), 'utf8')), first.agent.exportIdentity());
+    const copy = new DatabaseSync(join(target, 'service.sqlite'), { readOnly: true });
+    try { assert.equal(copy.prepare('SELECT id FROM historical_job').get().id, 'original'); }
+    finally { copy.close(); }
+    db.exec("INSERT INTO historical_job VALUES ('after-upgrade')");
+    assert.equal(await snapshotBeforeRoutingUpgrade(volume, dir), false);
+    const unchanged = new DatabaseSync(join(target, 'service.sqlite'), { readOnly: true });
+    try { assert.equal(unchanged.prepare('SELECT count(*) n FROM historical_job').get().n, 1); }
+    finally { unchanged.close(); }
+    assert.deepEqual((await prepareState({ dir })).manifest, first.manifest);
+  } finally { db.close(); }
 });

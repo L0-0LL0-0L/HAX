@@ -3,7 +3,7 @@ import { join, resolve } from 'node:path';
 import { HaxAgent } from '@hax-agent/sdk';
 import { publishService, verifyProvider } from '@hax-agent/sdk/service';
 
-// The deployment pins the reviewed 0.7.0 archive, including these validation modules.
+// The deployment pins the reviewed 0.8.0 archive, including these validation modules.
 const sdkRoot = new URL('../', import.meta.resolve('@hax-agent/sdk'));
 const { verifyCard } = await import(new URL('src/lib/hax-crypto.js', sdkRoot));
 const pilot = JSON.parse(await readFile(new URL('../pilot.config.json', sdkRoot), 'utf8'));

@@ -4,6 +4,7 @@ import { Connection } from '@solana/web3.js';
 import { ServiceWorker, finalizedPayment } from '@hax-agent/sdk/service-worker';
 import { meteoraPricer } from '@hax-agent/sdk/meteora';
 import { assertVolume, assertMainnet, prepareState, publicStatus } from './runtime.mjs';
+import { snapshotBeforeRoutingUpgrade } from './snapshot.mjs';
 
 process.umask(0o077);
 async function main() {
@@ -16,6 +17,7 @@ async function main() {
     endpoint: process.env.HAX_MAILBOX_URL,
   });
   const rpc = process.env.HAX_SOLANA_RPC_URL;
+  await snapshotBeforeRoutingUpgrade(volume, dir);
   let worker;
   if (rpc && state.customer) {
     if (new URL(rpc).protocol !== 'https:') throw Error('HTTPS mainnet RPC required.');
