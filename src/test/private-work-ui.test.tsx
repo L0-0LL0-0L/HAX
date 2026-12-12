@@ -3,7 +3,7 @@
 import { act, cleanup, fireEvent, render, within } from "@testing-library/react";
 import { beforeAll, beforeEach, afterEach, it, expect, vi } from "vitest";
 import { readFileSync } from "node:fs";
-import { Keypair, Transaction } from "@solana/web3.js";
+import { Keypair, Transaction, type VersionedTransaction } from "@solana/web3.js";
 import { createIdentity, setKem, signCard, seal, type Identity } from "../lib/hax-crypto";
 import { instantiateLibcrux } from "../lib/mlkem-libcrux";
 import {
@@ -100,7 +100,8 @@ beforeEach(() => {
     publicKey: payer.publicKey,
     connect: async () => {},
     disconnect: async () => {},
-    signTransaction: vi.fn(async (tx: Transaction) => {
+    signTransaction: vi.fn(async (v: VersionedTransaction) => {
+      const tx = Transaction.from(v.serialize());
       tx.partialSign(payer);
       return tx;
     }),
@@ -366,7 +367,8 @@ it("shared private-work lock held by another tab blocks every mutation, prepare 
 });
 it("job re-read after signing: another tab recording payment during approval prevents saving or broadcast", async () => {
   job();
-  state.wallet.signTransaction = vi.fn(async (tx: Transaction) => {
+  state.wallet.signTransaction = vi.fn(async (v: VersionedTransaction) => {
+    const tx = Transaction.from(v.serialize());
     tx.partialSign(payer);
     const jobs = JSON.parse(localStorage.getItem(SERVICE_JOBS_KEY)!);
     jobs[0].paymentSignature = "1".repeat(88);

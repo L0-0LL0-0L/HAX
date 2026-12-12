@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, it, expect, vi } from "vitest";
 import { Buffer } from "buffer";
-import { Keypair, PublicKey, Transaction, TransactionInstruction, ComputeBudgetProgram, SystemProgram, type Connection } from "@solana/web3.js";
+import { Keypair, PublicKey, Transaction, VersionedTransaction, TransactionInstruction, ComputeBudgetProgram, SystemProgram, type Connection } from "@solana/web3.js";
 import { associatedAddress, checkedTrade, decodeTransaction, DLMM_PROGRAM, MAINNET_GENESIS, parseAmount, displayAtoms, SOL_MINT, TOKEN_PROGRAM, TRADE_POOL, USDC_MINT, validateTradeTransaction, type TradePreview } from "../lib/mainnet-trade";
 import { signReviewedTrade, type TradeWallet } from "../lib/trade-wallet";
 import { WalletSignError } from "../lib/wallet-signed";
@@ -40,17 +40,17 @@ describe("funded trade boundaries",()=>{
     const signer=reset();signer.instructions[4]!.keys[16]!.isSigner=true;expect(()=>validateTradeTransaction(signer,terms)).toThrow();
   });
   it("requires a fresh review and unchanged wallet message",async()=>{
-    const {key,preview}=fixture();const sign=vi.fn(async(tx:Transaction)=>{tx.partialSign(key);return tx;});
+    const {key,preview}=fixture();const sign=vi.fn(async(v:VersionedTransaction)=>{const tx=Transaction.from(v.serialize());tx.partialSign(key);return tx;});
     const wallet={publicKey:key.publicKey,signTransaction:sign} as unknown as TradeWallet;
     await expect(signReviewedTrade(wallet,{...preview,expiresAt:Date.now()-1})).rejects.toThrow("expired");expect(sign).not.toHaveBeenCalled();
     const p=await signReviewedTrade(wallet,preview);expect(p.signature.length).toBeGreaterThan(80);expect(decodeTransaction(p.signedTransaction).verifySignatures()).toBe(true);
-    wallet.signTransaction=async(tx)=>{tx.instructions[4]!.data.writeBigUInt64LE(1n,16);tx.partialSign(key);return tx;};
-    await expect(signReviewedTrade(wallet,preview)).rejects.toThrow("changed");
+    wallet.signTransaction=async(v)=>{const tx=Transaction.from((v as VersionedTransaction).serialize());tx.instructions[4]!.data.writeBigUInt64LE(1n,16);tx.partialSign(key);return tx;};
+    await expect(signReviewedTrade(wallet,preview)).rejects.toThrow("differs from the one reviewed");
   });
   it("accepts cross-library Uint8Array returns but only the exact reviewed message and owner signature",async()=>{
     const {key,preview}=fixture();
     const foreign=(tx:Transaction)=>({signature:null,serializeMessage:()=>Uint8Array.from(tx.serializeMessage()),serialize:()=>Uint8Array.from(tx.serialize())});
-    const wallet=(signTransaction:(tx:Transaction)=>unknown)=>({publicKey:key.publicKey,signTransaction:async(tx:Transaction)=>signTransaction(tx)}) as unknown as TradeWallet;
+    const wallet=(signTransaction:(tx:Transaction)=>unknown)=>({publicKey:key.publicKey,signTransaction:async(v:VersionedTransaction)=>signTransaction(Transaction.from(v.serialize()))}) as unknown as TradeWallet;
     const code=async(p:Promise<unknown>)=>{try{await p;}catch(e){return e instanceof WalletSignError?e.code:`other: ${String(e)}`;}return "accepted";};
     const reference=decodeTransaction(preview.transaction);reference.partialSign(key);
     const p=await signReviewedTrade(wallet(tx=>{tx.partialSign(key);return foreign(tx);}),preview);
@@ -66,8 +66,18 @@ describe("funded trade boundaries",()=>{
     expect(await code(signReviewedTrade(wallet(()=>Uint8Array.from([1,...ed25519.sign(message,other.secretKey.slice(0,32)),...message])),preview))).toBe("invalid_signature");
     let checks=0;await expect(signReviewedTrade(wallet(tx=>{tx.partialSign(key);return foreign(tx);}),preview,()=>{if(++checks===2)throw Error("source changed during approval");})).rejects.toThrow("source changed");
   });
+  it("gives the wallet the reviewed legacy message frozen in a versioned wrapper and rejects a re-signed changed blockhash",async()=>{
+    const {key,preview}=fixture();vi.spyOn(console,"warn").mockImplementation(()=>{});
+    const reference=decodeTransaction(preview.transaction),reviewed=reference.serializeMessage();reference.partialSign(key);
+    const wallet=(sign:(v:VersionedTransaction)=>unknown)=>({publicKey:key.publicKey,signTransaction:async(v:VersionedTransaction)=>sign(v)}) as unknown as TradeWallet;
+    const p=await signReviewedTrade(wallet(v=>{expect(v).toBeInstanceOf(VersionedTransaction);expect(v.version).toBe("legacy");expect(Buffer.from(v.message.serialize()).equals(reviewed)).toBe(true);v.sign([key]);return v;}),preview);
+    expect(p.signedTransaction).toBe(reference.serialize().toString("base64"));
+    const changed=await signReviewedTrade(wallet(v=>{const tx=Transaction.from(v.serialize());tx.recentBlockhash=Keypair.generate().publicKey.toBase58();const out=new VersionedTransaction(tx.compileMessage());out.sign([key]);return out;}),preview).catch(e=>e);
+    expect(changed).toBeInstanceOf(WalletSignError);expect(changed.code).toBe("message_changed");expect([...changed.reasons]).toEqual(["blockhash"]);
+    vi.restoreAllMocks();
+  });
   it("rechecks local provenance before wallet approval and after it without broadcasting",async()=>{
-    const {key,preview}=fixture(),sign=vi.fn(async(tx:Transaction)=>{tx.partialSign(key);return tx;}),wallet={publicKey:key.publicKey,signTransaction:sign} as unknown as TradeWallet;
+    const {key,preview}=fixture(),sign=vi.fn(async(v:VersionedTransaction)=>{const tx=Transaction.from(v.serialize());tx.partialSign(key);return tx;}),wallet={publicKey:key.publicKey,signTransaction:sign} as unknown as TradeWallet;
     await expect(signReviewedTrade(wallet,preview,()=>{throw Error("source expired");})).rejects.toThrow("source expired");expect(sign).not.toHaveBeenCalled();
     let checks=0;await expect(signReviewedTrade(wallet,preview,()=>{if(++checks===2)throw Error("source changed during approval");})).rejects.toThrow("source changed");expect(checks).toBe(2);expect(sign).toHaveBeenCalledOnce();
   });
