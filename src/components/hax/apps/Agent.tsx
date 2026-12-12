@@ -65,7 +65,7 @@ export function AgentId() {
         <a className="mt-2 inline-block text-hax-lavender underline" href="https://github.com/L0-0LL0-0L/HAX/tree/main/sdk" target="_blank" rel="noreferrer">Upstream MCP setup &amp; worker manifest docs</a>
       </Section>
       <Section title="Private work · approved providers">
-        <p>SDK v0.8.0 includes operator-run <code>hax-service</code> for fixed-price private Meteora pre-trade reports. The external pilot serves one pinned customer at 0.10 USDC; it needs a separate runtime upgrade for 0.8 health probes. No provider is automatically trusted. Import and approve your operator’s signed service manifest in Meteora → Private work. Direct USDC payment is public and carries provider/non-delivery risk, with no escrow or automatic refund. Service payment and any actual swap require separate wallet approvals.</p>
+        <p>SDK v0.8.0 includes operator-run <code>hax-service</code> for fixed-price private Meteora pre-trade reports. The external pilot serves one pinned customer at 0.10 USDC. Operators must run SDK 0.8.0 for authenticated health probes. No provider is automatically trusted. Import and approve your operator’s signed service manifest in Meteora → Private work. Direct USDC payment is public and carries provider/non-delivery risk, with no escrow or automatic refund. Service payment and any actual swap require separate wallet approvals.</p>
         <p>MCP adds durable provider listing, explicit selection, health probes/collection, local ranking, request_private_work, status/result and original-provider retry. It never signs service payments or swaps.</p>
       </Section>
       <Section title="Agent integration · window.HAX">
