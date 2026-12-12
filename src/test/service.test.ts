@@ -48,6 +48,9 @@ import {
   loadServicePending,
 } from "../lib/service-customer";
 import type { TradeWallet } from "../lib/trade-wallet";
+import { WalletSignError } from "../lib/wallet-signed";
+import { ed25519 } from "@noble/curves/ed25519.js";
+import { Buffer } from "buffer";
 beforeAll(async () => {
   const b = await readFile("public/wasm/hax_mlkem.wasm");
   setKem(await instantiateLibcrux(Uint8Array.from(b).buffer));
@@ -442,4 +445,249 @@ it("late exact finalized transfers are classified for refunds, invalid transfers
   expect(() =>
     classifyPaymentEvidence({ ...late, post: [] }, f.i, f.e.signature),
   ).toThrow();
+});
+describe("service payment wallet return interoperability (simulated, unfunded keys)", () => {
+  const setup = () => {
+    const f = fixture();
+    const unsignedTx = decodeTransaction(
+      f.tx.serialize({ requireAllSignatures: false, verifySignatures: false }).toString("base64"),
+    );
+    unsignedTx.signatures = [];
+    const preview: PaymentPreview = {
+      invoice: f.i,
+      manifestHash: serviceHash(f.m),
+      transaction: unsignedTx
+        .serialize({ requireAllSignatures: false, verifySignatures: false })
+        .toString("base64"),
+      networkFeeLamports: 5000,
+      rentLamports: 2000000,
+      expiresAt: Date.now() + 45000,
+      lastValidBlockHeight: 500,
+    };
+    const wallet = (signTransaction: (tx: Transaction) => unknown) =>
+      ({
+        publicKey: f.payer.publicKey,
+        signTransaction: async (tx: Transaction) => signTransaction(tx),
+      }) as unknown as TradeWallet;
+    return { f, preview, wallet };
+  };
+  /** What a wallet built on another web3.js/Buffer copy hands back: plain Uint8Array everywhere. */
+  const foreign = (tx: Transaction) => ({
+    signature: null,
+    serializeMessage: () => Uint8Array.from(tx.serializeMessage()),
+    serialize: () => Uint8Array.from(tx.serialize()),
+    verifySignatures: () => {
+      throw Error("foreign verification must not be trusted");
+    },
+  });
+  const code = async (p: Promise<unknown>) => {
+    try {
+      await p;
+    } catch (e) {
+      return e instanceof WalletSignError ? e.code : `other: ${String(e)}`;
+    }
+    return "accepted";
+  };
+
+  it("accepts a valid signature returned as plain Uint8Array bytes from another library", async () => {
+    const { f, preview, wallet } = setup();
+    const plain = Uint8Array.from(f.tx.serializeMessage());
+    // the live failure: Uint8Array.toString ignores the encoding, so the old comparison could never match
+    expect((plain as unknown as { toString(e: string): string }).toString("base64")).not.toBe(
+      f.tx.serializeMessage().toString("base64"),
+    );
+    const viaObject = await signServicePayment(
+      wallet((tx) => {
+        tx.partialSign(f.payer);
+        return foreign(tx);
+      }),
+      preview,
+      () => {},
+    );
+    const viaBytes = await signServicePayment(
+      wallet((tx) => {
+        tx.partialSign(f.payer);
+        return Uint8Array.from(tx.serialize());
+      }),
+      preview,
+      () => {},
+    );
+    expect(viaObject.signedTransaction).toBe(f.tx.serialize().toString("base64"));
+    expect(viaBytes.signedTransaction).toBe(viaObject.signedTransaction);
+    expect(viaObject.signature).toBe(signatureText(f.tx.signature!));
+    const data = new Map<string, string>(),
+      store = {
+        getItem: (k: string) => data.get(k) ?? null,
+        setItem: (k: string, v: string) => void data.set(k, v),
+      };
+    persistServicePending(store, viaObject);
+    expect(loadServicePending(store)?.signature).toBe(viaObject.signature);
+  });
+
+  it("rejects every changed message, even validly signed and within the fee cap", async () => {
+    const { f, preview, wallet } = setup();
+    const changes: Record<string, (tx: Transaction) => void> = {
+      blockhash: (tx) => {
+        tx.recentBlockhash = Keypair.generate().publicKey.toBase58();
+      },
+      "priority fee within cap": (tx) => {
+        const n = tx.instructions.findIndex(
+          (ix) => ix.programId.equals(ComputeBudgetProgram.programId) && ix.data[0] === 3,
+        );
+        const lower = ComputeBudgetProgram.setComputeUnitPrice({ microLamports: 1 });
+        if (n < 0) tx.instructions.unshift(lower);
+        else tx.instructions[n] = lower;
+      },
+      "compute limit": (tx) => {
+        tx.instructions.unshift(ComputeBudgetProgram.setComputeUnitLimit({ units: 199999 }));
+      },
+      amount: (tx) => {
+        const ix = tx.instructions.find((ix) => ix.data.length === 10 && ix.data[0] === 12)!;
+        ix.data = Buffer.from(ix.data);
+        ix.data.writeBigUInt64LE(100001n, 1);
+      },
+      recipient: (tx) => {
+        const ix = tx.instructions.find((ix) => ix.data.length === 10 && ix.data[0] === 12)!;
+        ix.keys[2]!.pubkey = Keypair.generate().publicKey;
+      },
+      memo: (tx) => {
+        const ix = tx.instructions.find((ix) => ix.programId.toBase58().startsWith("Memo"))!;
+        ix.data = Buffer.from("x".repeat(ix.data.length));
+      },
+      "extra instruction": (tx) => {
+        tx.add(
+          SystemProgram.transfer({
+            fromPubkey: f.payer.publicKey,
+            toPubkey: Keypair.generate().publicKey,
+            lamports: 1,
+          }),
+        );
+      },
+    };
+    for (const [name, change] of Object.entries(changes))
+      for (const wrap of [foreign, (tx: Transaction) => tx]) {
+        const result = await code(
+          signServicePayment(
+            wallet((tx) => {
+              change(tx);
+              tx.signatures = [];
+              tx.sign(f.payer);
+              return wrap(tx);
+            }),
+            preview,
+            () => {},
+          ),
+        );
+        expect(result, name).toBe("message_changed");
+      }
+    const extra = Keypair.generate();
+    expect(
+      await code(
+        signServicePayment(
+          wallet((tx) => {
+            tx.add(
+              SystemProgram.transfer({
+                fromPubkey: extra.publicKey,
+                toPubkey: f.payer.publicKey,
+                lamports: 1,
+              }),
+            );
+            tx.signatures = [];
+            tx.sign(f.payer, extra);
+            return foreign(tx);
+          }),
+          preview,
+          () => {},
+        ),
+      ),
+    ).toBe("message_changed");
+  });
+
+  it("rejects missing, corrupted and wrong-payer signatures separately from message changes", async () => {
+    const { f, preview, wallet } = setup();
+    const message = f.tx.serializeMessage(),
+      other = Keypair.generate(),
+      wire = (sig: Uint8Array) => Uint8Array.from([1, ...sig, ...message]);
+    const cases: Record<string, (tx: Transaction) => unknown> = {
+      "unsigned own object": (tx) => tx,
+      "unsigned bytes": () => wire(new Uint8Array(64)),
+      "foreign object refusing to serialize unsigned": (tx) => ({
+        serializeMessage: () => Uint8Array.from(tx.serializeMessage()),
+        serialize: () => {
+          throw Error("Signature verification failed");
+        },
+      }),
+      corrupted: () => {
+        const s = Uint8Array.from(f.tx.signature!);
+        s[5] = s[5]! ^ 1;
+        return wire(s);
+      },
+      "another account signed the same message": () =>
+        wire(ed25519.sign(message, other.secretKey.slice(0, 32))),
+      nothing: () => null,
+      "not a transaction": () => ({ ok: true }),
+    };
+    for (const [name, make] of Object.entries(cases))
+      expect(await code(signServicePayment(wallet(make), preview, () => {})), name).toBe(
+        "invalid_signature",
+      );
+    // a foreign object that hides a changed message behind a serialize failure is still a message change
+    expect(
+      await code(
+        signServicePayment(
+          wallet(() => ({
+            serializeMessage: () => Uint8Array.from([...message.subarray(0, -1), 0]),
+            serialize: () => {
+              throw Error("no");
+            },
+          })),
+          preview,
+          () => {},
+        ),
+      ),
+    ).toBe("message_changed");
+  });
+
+  it("keeps guard, expiry and wallet-account protections around a cross-library return", async () => {
+    const { f, preview, wallet } = setup();
+    const sign = vi.fn((tx: Transaction) => {
+        tx.partialSign(f.payer);
+        return foreign(tx);
+      }),
+      w = wallet(sign);
+    await expect(
+      signServicePayment(w, preview, () => {
+        throw Error("unapproved");
+      }),
+    ).rejects.toThrow("unapproved");
+    await expect(signServicePayment(w, { ...preview, expiresAt: 0 }, () => {})).rejects.toThrow(
+      "expired",
+    );
+    await expect(
+      signServicePayment(
+        { ...w, publicKey: Keypair.generate().publicKey } as TradeWallet,
+        preview,
+        () => {},
+      ),
+    ).rejects.toThrow("Wallet changed");
+    expect(sign).not.toHaveBeenCalled();
+    let checks = 0;
+    await expect(
+      signServicePayment(w, preview, () => {
+        if (++checks === 2) throw Error("changed during approval");
+      }),
+    ).rejects.toThrow("changed during approval");
+    const late = { ...preview, expiresAt: Date.now() + 50 };
+    await expect(
+      signServicePayment(
+        wallet(async (tx) => {
+          await new Promise((r) => setTimeout(r, 80));
+          tx.partialSign(f.payer);
+          return foreign(tx);
+        }),
+        late,
+        () => {},
+      ),
+    ).rejects.toThrow("expired");
+  });
 });

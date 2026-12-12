@@ -4,6 +4,8 @@ import { Buffer } from "buffer";
 import { Keypair, PublicKey, Transaction, TransactionInstruction, ComputeBudgetProgram, SystemProgram, type Connection } from "@solana/web3.js";
 import { associatedAddress, checkedTrade, decodeTransaction, DLMM_PROGRAM, MAINNET_GENESIS, parseAmount, displayAtoms, SOL_MINT, TOKEN_PROGRAM, TRADE_POOL, USDC_MINT, validateTradeTransaction, type TradePreview } from "../lib/mainnet-trade";
 import { signReviewedTrade, type TradeWallet } from "../lib/trade-wallet";
+import { WalletSignError } from "../lib/wallet-signed";
+import { ed25519 } from "@noble/curves/ed25519.js";
 import { broadcastMainnetTrade, mainnetTradeStatus } from "../lib/mainnet-trade.server";
 
 function fixture() {
@@ -44,6 +46,25 @@ describe("funded trade boundaries",()=>{
     const p=await signReviewedTrade(wallet,preview);expect(p.signature.length).toBeGreaterThan(80);expect(decodeTransaction(p.signedTransaction).verifySignatures()).toBe(true);
     wallet.signTransaction=async(tx)=>{tx.instructions[4]!.data.writeBigUInt64LE(1n,16);tx.partialSign(key);return tx;};
     await expect(signReviewedTrade(wallet,preview)).rejects.toThrow("changed");
+  });
+  it("accepts cross-library Uint8Array returns but only the exact reviewed message and owner signature",async()=>{
+    const {key,preview}=fixture();
+    const foreign=(tx:Transaction)=>({signature:null,serializeMessage:()=>Uint8Array.from(tx.serializeMessage()),serialize:()=>Uint8Array.from(tx.serialize())});
+    const wallet=(signTransaction:(tx:Transaction)=>unknown)=>({publicKey:key.publicKey,signTransaction:async(tx:Transaction)=>signTransaction(tx)}) as unknown as TradeWallet;
+    const code=async(p:Promise<unknown>)=>{try{await p;}catch(e){return e instanceof WalletSignError?e.code:`other: ${String(e)}`;}return "accepted";};
+    const reference=decodeTransaction(preview.transaction);reference.partialSign(key);
+    const p=await signReviewedTrade(wallet(tx=>{tx.partialSign(key);return foreign(tx);}),preview);
+    expect(p.signedTransaction).toBe(reference.serialize().toString("base64"));
+    expect(decodeTransaction(p.signedTransaction).verifySignatures()).toBe(true);
+    const resign=(change:(tx:Transaction)=>void)=>wallet(tx=>{change(tx);tx.signatures=[];tx.sign(key);return foreign(tx);});
+    expect(await code(signReviewedTrade(resign(tx=>{tx.recentBlockhash=Keypair.generate().publicKey.toBase58();}),preview))).toBe("message_changed");
+    expect(await code(signReviewedTrade(resign(tx=>{tx.instructions[1]=ComputeBudgetProgram.setComputeUnitPrice({microLamports:1});}),preview))).toBe("message_changed");
+    expect(await code(signReviewedTrade(resign(tx=>{tx.instructions[4]!.data.writeBigUInt64LE(1n,16);}),preview))).toBe("message_changed");
+    const message=reference.serializeMessage(),other=Keypair.generate();
+    expect(await code(signReviewedTrade(wallet(tx=>tx),preview))).toBe("invalid_signature");
+    expect(await code(signReviewedTrade(wallet(()=>Uint8Array.from([1,...new Uint8Array(64),...message])),preview))).toBe("invalid_signature");
+    expect(await code(signReviewedTrade(wallet(()=>Uint8Array.from([1,...ed25519.sign(message,other.secretKey.slice(0,32)),...message])),preview))).toBe("invalid_signature");
+    let checks=0;await expect(signReviewedTrade(wallet(tx=>{tx.partialSign(key);return foreign(tx);}),preview,()=>{if(++checks===2)throw Error("source changed during approval");})).rejects.toThrow("source changed");
   });
   it("rechecks local provenance before wallet approval and after it without broadcasting",async()=>{
     const {key,preview}=fixture(),sign=vi.fn(async(tx:Transaction)=>{tx.partialSign(key);return tx;}),wallet={publicKey:key.publicKey,signTransaction:sign} as unknown as TradeWallet;
