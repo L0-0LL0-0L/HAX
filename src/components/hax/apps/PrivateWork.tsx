@@ -433,8 +433,8 @@ export function PrivateWork() {
           A HAX-hosted pilot provider is deployed and operational for one approved customer at 0.10
           USDC (100000 atoms) per report, paid to{" "}
           <span className="break-all">6rnU3veq5NKnKeQuVobhNv25F1i3TzY5oqA1BWnE1mAL</span>. Funded
-          end-to-end report delivery remains untested. Its current SDK 0.7.0 runtime needs a
-          separate upgrade before it can answer these health probes.{" "}
+          end-to-end report delivery remains untested. Operators must run SDK 0.8.0 to answer
+          these health probes; readiness alone is not an authenticated response.{" "}
           <a
             href="https://hax-report-provider-production.up.railway.app/manifest.json"
             target="_blank"
