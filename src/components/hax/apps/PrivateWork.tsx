@@ -36,6 +36,7 @@ import {
 import { preparePayment, broadcastPayment, paymentStatus } from "@/lib/service-payment.functions";
 import type { PaymentPreview } from "@/lib/service-payment";
 import { walletProvider, type TradeWallet } from "@/lib/trade-wallet";
+import { WalletSignError } from "@/lib/wallet-signed";
 import { displayAtoms } from "@/lib/mainnet-trade";
 import { Btn, Section, inputCls } from "../ui";
 import {
@@ -976,7 +977,17 @@ export function PrivateWork() {
                           throw Error("Wallet changed.");
                       };
                       check();
-                      const p = await signServicePayment(wallet!, preview, check);
+                      let p: Awaited<ReturnType<typeof signServicePayment>>;
+                      try {
+                        p = await signServicePayment(wallet!, preview, check);
+                      } catch (e) {
+                        if (!(e instanceof WalletSignError)) throw e;
+                        // nothing was saved or sent: drop only the stale preview so the same invoice is prepared fresh
+                        setPreview(null);
+                        throw Error(
+                          `${e.message} Your invoice is unchanged: prepare the same payment again. No new request or invoice is needed.`,
+                        );
+                      }
                       persistServicePending(localStorage, p);
                       setPending(p);
                       setPreview(null);
@@ -1045,4 +1056,3 @@ export function PrivateWork() {
     </Section>
   );
 }
-
