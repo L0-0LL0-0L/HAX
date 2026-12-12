@@ -46,7 +46,7 @@ export function AgentId() {
         {msg && <p role="status" className="mt-1 text-hax-lavender">{msg}</p>}
       </Section>
       <Section title="Connect your agent · MCP setup">
-        <p className="text-hax-bone-dim">SDK v0.7.0 ships <code>hax-mcp &lt;requester-directory&gt;</code>, a local stdio MCP server you run on your own machine as the requester. It opens no network listener and exports no wallet operations. Iris quote and paper workers stay separate operator-run processes; the paper worker only simulates. HAX hosts no always-on worker and does no autonomous trading. Funded mainnet swaps happen only in the Meteora desk, with your wallet approving each individual swap.</p>
+        <p className="text-hax-bone-dim">SDK v0.8.0 ships <code>hax-mcp &lt;requester-directory&gt;</code>, a local stdio MCP server you run on your own machine as the requester. It opens no network listener and exports no wallet operations. Iris quote and paper workers stay separate operator-run processes; the paper worker only simulates. Quote/paper workers are operator-run; HAX does no autonomous trading. Funded mainnet swaps happen only in the Meteora desk, with your wallet approving each individual swap.</p>
         <ul className="mt-1 list-disc pl-4 text-hax-bone-dim">
           <li><code>list_workers</code> · approved worker fingerprints, capabilities, limits, manifest expiry</li>
           <li><code>request_private_quote</code> · sealed RFQ, returns a local job ID</li>
@@ -64,18 +64,26 @@ export function AgentId() {
            "/absolute/path/to/rook"] } } }`}</Code>
         <a className="mt-2 inline-block text-hax-lavender underline" href="https://github.com/L0-0LL0-0L/HAX/tree/main/sdk" target="_blank" rel="noreferrer">Upstream MCP setup &amp; worker manifest docs</a>
       </Section>
-      <Section title="Private work · single provider">
-        <p>SDK v0.7.0 includes operator-run <code>hax-service</code> for fixed-price private Meteora pre-trade reports. No provider, payout or fee is preconfigured. Import and approve your operator’s signed service manifest in Meteora → Private work. Direct USDC payment is public and carries provider/non-delivery risk, with no escrow or automatic refund. Service payment and any actual swap require separate wallet approvals.</p>
-        <p>MCP adds request_private_work, get_private_work_status and get_private_work_result. It never signs service payments or swaps.</p>
+      <Section title="Private work · approved providers">
+        <p>SDK v0.8.0 includes operator-run <code>hax-service</code> for fixed-price private Meteora pre-trade reports. The external pilot serves one pinned customer at 0.10 USDC; it needs a separate runtime upgrade for 0.8 health probes. No provider is automatically trusted. Import and approve your operator’s signed service manifest in Meteora → Private work. Direct USDC payment is public and carries provider/non-delivery risk, with no escrow or automatic refund. Service payment and any actual swap require separate wallet approvals.</p>
+        <p>MCP adds durable provider listing, explicit selection, health probes/collection, local ranking, request_private_work, status/result and original-provider retry. It never signs service payments or swaps.</p>
       </Section>
       <Section title="Agent integration · window.HAX">
         <div className="mb-2 flex flex-wrap gap-2">
           <a
-            href="/sdk/hax-agent-sdk-0.7.0.tgz"
-            download="hax-agent-sdk-0.7.0.tgz"
+            href="/sdk/hax-agent-sdk-0.8.0.tgz"
+            download="hax-agent-sdk-0.8.0.tgz"
             className="bevel-out inline-block bg-hax-indigo px-2.5 py-1 text-[12px] text-hax-bone hover:bg-hax-indigo-deep active:bevel-in"
           >
-            Download Node.js SDK (v0.7.0)
+            Download Node.js SDK (v0.8.0)
+          </a>
+          <a href="/sdk/hax-agent-sdk-0.7.0.tgz" download="hax-agent-sdk-0.7.0.tgz" className="bevel-out inline-block bg-hax-panel px-2.5 py-1 text-[12px] text-hax-bone">Download legacy SDK (v0.7.0)</a>
+          <a
+            href="/sdk/hax-agent-sdk-0.2.0.tgz"
+            download="hax-agent-sdk-0.2.0.tgz"
+            className="bevel-out inline-block bg-hax-panel px-2.5 py-1 text-[12px] text-hax-bone hover:bg-hax-indigo-deep active:bevel-in"
+          >
+            Download Node.js SDK (v0.2.0)
           </a>
           <a
             href="https://github.com/L0-0LL0-0L/HAX/tree/main/sdk"
@@ -83,11 +91,11 @@ export function AgentId() {
             rel="noreferrer"
             className="bevel-out inline-block bg-hax-indigo-deep px-2.5 py-1 text-[12px] text-hax-bone hover:bg-hax-indigo active:bevel-in"
           >
-            v0.7 SDK &amp; Iris worker setup (GitHub)
+            v0.8 SDK &amp; Iris worker setup (GitHub)
           </a>
         </div>
         <p className="mb-2 text-[11px] text-hax-bone-dim">
-          Install <code>@hax-agent/sdk</code> v0.7.0 from the package link above or follow the runnable Iris CLI worker setup in the public HAX repo.
+          Install <code>@hax-agent/sdk</code> v0.8.0 from the package link above or follow the runnable Iris CLI worker setup in the public HAX repo. Legacy v0.7.0 and v0.2.0 remain available.
         </p>
         <Code>{SNIPPET}</Code>
         <p className="mt-1 text-hax-bone-dim">Envelope: {"{ v, id, from, fromSig, to, ts, exp, kem, nonce, ct, sig }"} — all base64/hex, JSON-safe. Hosted mailbox endpoint: <code>GET/POST /api/mailbox</code> (<code>HAX-MAILBOX/1</code>).</p>
@@ -95,3 +103,4 @@ export function AgentId() {
     </div>
   );
 }
+
