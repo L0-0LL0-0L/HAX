@@ -1,13 +1,14 @@
 import type { QuoteHandoff } from "./quote-handoff";
-import { Buffer } from "buffer";
 import type { PublicKey, Transaction } from "@solana/web3.js";
 import { decodeTransaction, signatureText, validateTradeTransaction, type TradePreview } from "./mainnet-trade";
+import { acceptWalletSigned, reviewedMessage } from "./wallet-signed";
 
 export type TradeWallet = {
   publicKey: PublicKey | null;
   connect(): Promise<unknown>;
   disconnect(): Promise<void>;
-  signTransaction(tx: Transaction): Promise<Transaction>;
+  /** Returned value is untrusted: extensions may hand back another library's transaction object. */
+  signTransaction(tx: Transaction): Promise<unknown>;
   on?(event: string, cb: () => void): void;
   removeListener?(event: string, cb: () => void): void;
 };
@@ -33,13 +34,12 @@ export async function signReviewedTrade(wallet: TradeWallet, preview: TradePrevi
   guard();
   const tx = decodeTransaction(preview.transaction);
   validateTradeTransaction(tx, preview);
-  const expectedMessage = tx.serializeMessage().toString("base64");
-  const signed = await wallet.signTransaction(tx);
-  if (signed.serializeMessage().toString("base64") !== expectedMessage) throw Error("Wallet changed the reviewed transaction. Nothing was submitted.");
-  if (!signed.signature || !signed.verifySignatures()) throw Error("Wallet did not return a valid signature.");
+  const expected = reviewedMessage(tx);
+  const { transaction: signed, wire } = acceptWalletSigned(await wallet.signTransaction(tx), expected, preview.owner);
+  validateTradeTransaction(signed, preview);
   if (Date.now() >= preview.expiresAt) throw Error("Quote expired during approval. Nothing was submitted. Prepare a fresh quote.");
   guard();
-  return { preview, signature:signatureText(signed.signature), signedTransaction:Buffer.from(signed.serialize()).toString("base64"), state:"pending", savedAt:Date.now() };
+  return { preview, signature:signatureText(signed.signature!), signedTransaction:wire.toString("base64"), state:"pending", savedAt:Date.now() };
 }
 export function persistPending(p: PendingTrade) {
   localStorage.setItem(PENDING_TRADE_KEY, JSON.stringify(p));

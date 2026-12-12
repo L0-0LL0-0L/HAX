@@ -1,7 +1,7 @@
-import { Buffer } from "buffer";
 import type { Envelope } from "./hax-crypto";
 import type { TradeWallet } from "./trade-wallet";
 import { signatureText } from "./mainnet-trade";
+import { acceptWalletSigned, reviewedMessage } from "./wallet-signed";
 import { approvedService } from "./service-manifest";
 import {
   SERVICE_REGISTRY_KEY,
@@ -231,14 +231,13 @@ export async function signServicePayment(
     throw Error("Wallet changed or payment preview expired.");
   const tx = decodeTransaction(p.transaction);
   validateServicePayment(tx, p.invoice);
-  const message = tx.serializeMessage().toString("base64");
-  const signed = await wallet.signTransaction(tx);
-  if (
-    signed.serializeMessage().toString("base64") !== message ||
-    !signed.signature ||
-    !signed.verifySignatures()
-  )
-    throw Error("Wallet changed payment message or did not sign. Nothing submitted.");
+  const expected = reviewedMessage(tx);
+  const { transaction: signed, wire } = acceptWalletSigned(
+    await wallet.signTransaction(tx),
+    expected,
+    p.invoice.payer,
+  );
+  validateServicePayment(signed, p.invoice);
   guard();
   if (
     p.expiresAt > p.invoice.expiresAt ||
@@ -250,8 +249,8 @@ export async function signServicePayment(
     jobId: p.invoice.jobId,
     customer: p.invoice.customer,
     preview: p,
-    signedTransaction: Buffer.from(signed.serialize()).toString("base64"),
-    signature: signatureText(signed.signature),
+    signedTransaction: wire.toString("base64"),
+    signature: signatureText(signed.signature!),
     signedAt: Date.now(),
     state: "pending",
   };
@@ -326,4 +325,3 @@ export async function withPrivateWorkLock<T>(fn: () => Promise<T>): Promise<T> {
   if (!ran) throw Error("Private work lock unavailable.");
   return out as T;
 }
-
