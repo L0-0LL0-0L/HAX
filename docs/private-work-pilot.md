@@ -42,3 +42,18 @@ Automated checks use disposable unfunded keys, real libcrux encryption, authenti
 Run `npm ci`, `npm run typecheck`, `npm test`, `npm run test:sdk`, `npm run build`, and `npm run pack:sdk`. Install the resulting archive in a clean temporary project with the documented peers and check imports and CLI initialization.
 
 Before production use, complete deployment-specific checks against the configured hosted mailbox and dedicated RPC, validate the UI in the target browsers, and configure the actual operator. Funded delivery has not been validated by these fixture tests. A funded pilot requires separately authorized customer wallet approval, followed by checking the finalized transfer and encrypted report or recovery receipt. Never describe a fixture as a live payment.
+
+## SDK 0.8.0 provider selection and operator upgrade
+
+1. Import each operator's public signed manifest in **Meteora → Private work**. Check its full fingerprint, fee, payout, scope and expiry. Import is not approval.
+2. Approve the exact manifest and explicitly select the provider for a new job. Renewals or changed terms require another approval.
+3. Send an unpaid health probe and collect its signed response. A mailbox queue receipt alone does not establish responsiveness. The operator only answers its pinned customer.
+4. Compare compatible, approved, unexpired providers with a response received within two minutes. Lowest fee compares integer USDC atoms; fastest uses measured round-trip response time; reliability uses this customer's verified completed-job observations and sample counts. No history means no invented reliability score.
+5. Request the report from the selected provider, review its invoice, and separately approve any payment in your wallet. Changing preference never sends a new request or payment.
+6. Recover existing work using its original provider and exact signed manifest. Revoke approval to prevent new work without deleting recovery records. Keep old manifests when changing SDK/MCP configuration.
+
+The SDK adds `ServiceProviders`, the `hax-services` CLI, and MCP list/select/probe/collect/rank/retry tools. No wallet or swap signing is exposed to MCP. See [SDK commands](../sdk/README.md#sdk-080--explicitly-selected-private-work-providers).
+
+Upgrade the operator using the reviewed SDK archive with its existing `/data` volume, identity, customer pin and signed manifest. Keep `HAX_INITIALIZE_PROVIDER=false`. The runtime creates a protected same-volume checkpoint before opening the upgraded worker; see [snapshot and rollback limits](../deploy/provider/README.md#sdk-080-upgrade-snapshot). Verify process health, readiness and unchanged public manifest after deployment, then test an authenticated probe from the actual pinned customer. `/readyz` alone does not prove encrypted probe delivery.
+
+The two-provider integration check is `HAX_TEST_MAILBOX=https://hax-agent.vip/api/mailbox node sdk/test/live-services.mjs`. It exercises real encrypted hosted delivery, correlated health, selected-provider invoices, byte-identical retries and SQLite restarts using disposable unfunded identities. It sends no payment and runs no report analysis. The production pilot remains one operator and one pinned customer until real demand supports adding providers.
