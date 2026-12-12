@@ -6,7 +6,7 @@ import { verifyCard, type Envelope, type SignedCard } from "../src/lib/hax-crypt
 import { checkedRfq, MAX_QUOTE_AGE, type DeclineCode, type Offer, type RfqTerms } from "../src/lib/rfq.js";
 import { HaxAgent } from "./node.js";
 
-export type Pricing = Omit<Offer, "kind" | "terms" | "requestId" | "validUntil">;
+export type Pricing = Omit<Offer, "kind" | "terms" | "requestId" | "validUntil"> & { snapshotSlot?: number };
 export type Pricer = (terms: RfqTerms) => Promise<Pricing>;
 export class QuoteDeclined extends Error {
   constructor(readonly code: DeclineCode) { super(code); }
@@ -71,7 +71,8 @@ export class QuoteWorker {
       const now = Date.now();
       const validUntil = Math.min(expires, pricing.observedAt + MAX_QUOTE_AGE);
       if (!Number.isSafeInteger(pricing.observedAt) || pricing.observedAt > now + 2_000 || validUntil <= now + 1000) throw new QuoteDeclined("stale");
-      const offer: Offer = { ...pricing, kind: "rfq_offer", requestId: request.id, terms: t, validUntil };
+      const { snapshotSlot: _snapshotSlot, ...quotePricing } = pricing;
+      const offer: Offer = { ...quotePricing, kind: "rfq_offer", requestId: request.id, terms: t, validUntil };
       return { expires, response: this.agent.sealUntil(peer, offer, validUntil) };
     } catch (error) {
       if (expires <= Date.now() + 25) return { expires, response: null };

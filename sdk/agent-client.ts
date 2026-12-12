@@ -20,6 +20,7 @@ export class AgentClient {
     private agent: HaxAgent,
     private workers: Manifest[],
     file: string,
+    private ownsEnvelope: (envelope: Envelope) => boolean = () => true,
   ) {
     workers.forEach((m) => verifyManifest(m, Math.min(Date.now(),m.expiresAt-1)));
     if (new Set(workers.map((m) => m.card.id)).size !== workers.length)
@@ -149,6 +150,7 @@ export class AgentClient {
   }
   private async collect() {
     for (const env of await this.agent.pull()) {
+      if (!this.ownsEnvelope(env)) continue;
       const receivedAt=Date.now();
       // Store every envelope before ACK so unrelated mail is never silently lost.
       let payload = null;

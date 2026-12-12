@@ -12,7 +12,7 @@ const dlmm = createRequire(import.meta.url)("@meteora-ag/dlmm") as DlmmClass & t
 const PROGRAM = "LBUZKhRxPF3XUpBCjp4YzTKgLccjZhTSDM9YuVaPwxo";
 const SPL_TOKEN = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
 const MAX_SNAPSHOT_AGE = 30_000;
-type Snapshot = { pool: DlmmPool; bins: BinArrayAccount[]; swapForY: boolean; observedAt: number };
+type Snapshot = { pool: DlmmPool; bins: BinArrayAccount[]; swapForY: boolean; observedAt: number; slot:number };
 type Account = { owner: string; data: [string, string]; executable: boolean; lamports: number; rentEpoch: number } | null;
 type RpcRequest = { id: string | number; method: string; params: unknown[] };
 
@@ -69,7 +69,7 @@ async function snapshot(endpoint: string, terms: RfqTerms, send: typeof fetch): 
   const bins = await pool.getBinArrayForSwap(swapForY, 4);
   if (pool.tokenX.owner.toBase58() !== SPL_TOKEN || pool.tokenY.owner.toBase58() !== SPL_TOKEN ||
       pool.isSwapDisabled(PublicKey.default)) throw new QuoteDeclined("unsupported");
-  return { pool, bins, swapForY, observedAt: pool.clock.unixTimestamp.toNumber() * 1000 };
+  return { pool, bins, swapForY, observedAt: pool.clock.unixTimestamp.toNumber() * 1000,slot:data.context.slot };
 }
 
 export function meteoraPricer(rpcUrl = "https://api.mainnet-beta.solana.com", send: typeof fetch = fetch): Pricer {
@@ -91,12 +91,12 @@ export function meteoraPricer(rpcUrl = "https://api.mainnet-beta.solana.com", se
         const q = pool.swapQuote(size, swapForY, bps, bins, false);
         if (!q.consumedInAmount.eq(size) || q.minOutAmount.isZero()) throw new QuoteDeclined("liquidity");
         return { estimateInAtoms: size.toString(), estimateOutAtoms: q.outAmount.toString(), minOutAtoms: q.minOutAmount.toString(),
-          feeAtoms: q.fee.add(q.protocolFee).toString(), feeMint, priceImpactPct: q.priceImpact.toFixed(10), observedAt };
+          feeAtoms: q.fee.add(q.protocolFee).toString(), feeMint, priceImpactPct: q.priceImpact.toFixed(10), observedAt, snapshotSlot: state.slot };
       }
       const q = pool.swapQuoteExactOut(size, swapForY, bps, bins);
       if (!q.outAmount.eq(size) || q.inAmount.isZero()) throw new QuoteDeclined("liquidity");
       return { estimateInAtoms: q.inAmount.toString(), estimateOutAtoms: size.toString(), maxInAtoms: q.maxInAmount.toString(),
-        feeAtoms: q.fee.add(q.protocolFee).toString(), feeMint, priceImpactPct: q.priceImpact.toFixed(10), observedAt };
+        feeAtoms: q.fee.add(q.protocolFee).toString(), feeMint, priceImpactPct: q.priceImpact.toFixed(10), observedAt, snapshotSlot: state.slot };
     } catch (error) {
       if (error instanceof Error && error.name === "SWAP_QUOTE_INSUFFICIENT_LIQUIDITY") throw new QuoteDeclined("liquidity");
       throw error;
