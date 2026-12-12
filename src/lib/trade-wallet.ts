@@ -1,14 +1,14 @@
 import type { QuoteHandoff } from "./quote-handoff";
-import type { PublicKey, Transaction } from "@solana/web3.js";
+import type { PublicKey, Transaction, VersionedTransaction } from "@solana/web3.js";
 import { decodeTransaction, signatureText, validateTradeTransaction, type TradePreview } from "./mainnet-trade";
-import { acceptWalletSigned, reviewedMessage } from "./wallet-signed";
+import { acceptWalletSigned, frozenForWallet, reviewedMessage } from "./wallet-signed";
 
 export type TradeWallet = {
   publicKey: PublicKey | null;
   connect(): Promise<unknown>;
   disconnect(): Promise<void>;
   /** Returned value is untrusted: extensions may hand back another library's transaction object. */
-  signTransaction(tx: Transaction): Promise<unknown>;
+  signTransaction(tx: Transaction | VersionedTransaction): Promise<unknown>;
   on?(event: string, cb: () => void): void;
   removeListener?(event: string, cb: () => void): void;
 };
@@ -35,7 +35,7 @@ export async function signReviewedTrade(wallet: TradeWallet, preview: TradePrevi
   const tx = decodeTransaction(preview.transaction);
   validateTradeTransaction(tx, preview);
   const expected = reviewedMessage(tx);
-  const { transaction: signed, wire } = acceptWalletSigned(await wallet.signTransaction(tx), expected, preview.owner);
+  const { transaction: signed, wire } = acceptWalletSigned(await wallet.signTransaction(frozenForWallet(expected)), expected, preview.owner);
   validateTradeTransaction(signed, preview);
   if (Date.now() >= preview.expiresAt) throw Error("Quote expired during approval. Nothing was submitted. Prepare a fresh quote.");
   guard();

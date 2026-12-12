@@ -1,7 +1,7 @@
 import type { Envelope } from "./hax-crypto";
 import type { TradeWallet } from "./trade-wallet";
 import { signatureText } from "./mainnet-trade";
-import { acceptWalletSigned, reviewedMessage } from "./wallet-signed";
+import { acceptWalletSigned, frozenForWallet, reviewedMessage } from "./wallet-signed";
 import { approvedService } from "./service-manifest";
 import {
   SERVICE_REGISTRY_KEY,
@@ -233,7 +233,7 @@ export async function signServicePayment(
   validateServicePayment(tx, p.invoice);
   const expected = reviewedMessage(tx);
   const { transaction: signed, wire } = acceptWalletSigned(
-    await wallet.signTransaction(tx),
+    await wallet.signTransaction(frozenForWallet(expected)),
     expected,
     p.invoice.payer,
   );
