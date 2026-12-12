@@ -3,13 +3,17 @@ import { z } from "zod";
 import { ed25519 } from "@noble/curves/ed25519.js";
 import { sha256 } from "@noble/hashes/sha2.js";
 import type { WorkerCard } from "./worker-manifest-core.js";
+import {
+  serviceProbeSchema,
+  serviceHealthSchema,
+  type ServiceProbe,
+  type ServiceHealth,
+} from "./service-health.js";
 export const SERVICE_POOL = "5rCf1DM8LjKTw4YqhnoLcngyZYeNnQqztScTogYHAS6",
   SERVICE_USDC = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
   SERVICE_SOL = "So11111111111111111111111111111111111111112";
 const atoms = z.string().regex(/^(0|[1-9]\d{0,19})$/),
-  positive = atoms.refine(
-    (s) => BigInt(s) > 0n && BigInt(s) <= 18446744073709551615n,
-  ),
+  positive = atoms.refine((s) => BigInt(s) > 0n && BigInt(s) <= 18446744073709551615n),
   hash = z.string().regex(/^[a-f0-9]{64}$/),
   id = z.string().regex(/^[a-f0-9]{20}$/),
   job = z.string().regex(/^[a-f0-9]{32}$/),
@@ -113,11 +117,7 @@ export const serviceProofSchema = z
   })
   .strict();
 export const serviceStatusSchema = z
-  .object({
-    kind: z.literal("hax_service_status_v1"),
-    ...binding,
-    invoiceHash: hash,
-  })
+  .object({ kind: z.literal("hax_service_status_v1"), ...binding, invoiceHash: hash })
   .strict();
 export const serviceResultSchema = z
   .object({
@@ -143,9 +143,7 @@ export const serviceResultSchema = z
       "analysis_failed",
       "payment_expired",
     ]),
-    assumptions: z.literal(
-      "confirmed-bank indicative exact-in; no execution authorization",
-    ),
+    assumptions: z.literal("confirmed-bank indicative exact-in; no execution authorization"),
   })
   .strict();
 export type ServiceResult = z.infer<typeof serviceResultSchema>;
@@ -156,18 +154,14 @@ export const serviceNoticeSchema = z
     ...binding,
     invoiceHash: hash,
     sequence: time,
-    state: z.enum([
-      "awaiting_payment",
-      "payment_rejected",
-      "paid",
-      "running",
-      "refund_due",
-    ]),
+    state: z.enum(["awaiting_payment", "payment_rejected", "paid", "running", "refund_due"]),
     error: z.enum(["none", "payment_unverified", "analysis_failed"]),
   })
   .strict();
 export type ServiceNotice = z.infer<typeof serviceNoticeSchema>;
 export type ServiceMessage =
+  | ServiceProbe
+  | ServiceHealth
   | ServiceNotice
   | ServiceRequest
   | ServiceInvoice
@@ -177,6 +171,8 @@ export type ServiceMessage =
 export function serviceMessage(raw: unknown): ServiceMessage {
   return z
     .discriminatedUnion("kind", [
+      serviceProbeSchema,
+      serviceHealthSchema,
       serviceRequestSchema,
       serviceInvoiceSchema,
       serviceProofSchema,
@@ -192,12 +188,7 @@ export function canonical(v: unknown): string {
   if (v && typeof v === "object")
     return `{${Object.keys(v)
       .sort()
-      .map(
-        (k) =>
-          JSON.stringify(k) +
-          ":" +
-          canonical((v as Record<string, unknown>)[k]),
-      )
+      .map((k) => JSON.stringify(k) + ":" + canonical((v as Record<string, unknown>)[k]))
       .join(",")}}`;
   return JSON.stringify(v);
 }
@@ -206,14 +197,10 @@ export function serviceHash(v: unknown): string {
     .map((b) => b.toString(16).padStart(2, "0"))
     .join("");
 }
-const bytes = (v: unknown) =>
-  sha256(new TextEncoder().encode(canonical(["HAX-SERVICE/1", v])));
+const bytes = (v: unknown) => sha256(new TextEncoder().encode(canonical(["HAX-SERVICE/1", v])));
 const decode = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 const encode = (b: Uint8Array) => btoa(String.fromCharCode(...b));
-export function signService<T extends object>(
-  v: T,
-  secret: string,
-): T & { signature: string } {
+export function signService<T extends object>(v: T, secret: string): T & { signature: string } {
   return { ...v, signature: encode(ed25519.sign(bytes(v), decode(secret))) };
 }
 export function verifyServiceSignature(v: { signature: string }, key: string) {
@@ -238,26 +225,16 @@ export function verifyServiceManifest(
     throw Error("Service manifest expired or invalid.");
   return m;
 }
-export function bindRequest(
-  raw: unknown,
-  m: ServiceManifest,
-  now = Date.now(),
-): ServiceRequest {
+export function bindRequest(raw: unknown, m: ServiceManifest, now = Date.now()): ServiceRequest {
   const r = serviceRequestSchema.parse(raw);
   verifyServiceSignature(r, r.customerKey);
   const customerId = [
-    ...sha256(
-      new Uint8Array([
-        ...new TextEncoder().encode("HAX-ID"),
-        ...decode(r.customerKey),
-      ]),
-    ),
+    ...sha256(new Uint8Array([...new TextEncoder().encode("HAX-ID"), ...decode(r.customerKey)])),
   ]
     .map((b) => b.toString(16).padStart(2, "0"))
     .join("")
     .slice(0, 20);
-  if (customerId !== r.customer)
-    throw Error("Request signing identity mismatch.");
+  if (customerId !== r.customer) throw Error("Request signing identity mismatch.");
   if (
     r.provider !== m.card.id ||
     r.manifestHash !== serviceHash(m) ||
@@ -273,8 +250,7 @@ export function bindRequest(
     throw Error("Request does not match approved service manifest or limits.");
   return r;
 }
-/** Payment servers need the signed invoice, never the private trade request.
- * Request/terms binding stays with the customer and selected provider. */
+/** Payment-side binding: needs only the signed manifest + invoice, never plaintext terms or the full request. */
 export function bindPaymentInvoice(
   raw: unknown,
   m: ServiceManifest,
@@ -291,6 +267,7 @@ export function bindPaymentInvoice(
     i.mint !== m.mint ||
     i.network !== m.network ||
     i.decimals !== m.decimals ||
+    i.payer === i.payout ||
     i.reference !==
       serviceHash([
         "HAX-SERVICE-PAYMENT/1",
@@ -311,6 +288,7 @@ export function bindPaymentInvoice(
     throw Error("Invoice expired or changed.");
   return i;
 }
+/** Full request binding stays on the customer and provider sides. */
 export function bindInvoice(
   raw: unknown,
   r: ServiceRequest,
@@ -318,8 +296,7 @@ export function bindInvoice(
   requestId: string,
   now = Date.now(),
 ): ServiceInvoice {
-  const i = serviceInvoiceSchema.parse(raw);
-  verifyServiceSignature(i, m.card.sig);
+  const i = bindPaymentInvoice(raw, m, now);
   for (const k of [
     "customer",
     "provider",
@@ -331,28 +308,7 @@ export function bindInvoice(
     "payer",
   ] as const)
     if (i[k] !== r[k]) throw Error("Invoice binding mismatch.");
-  if (
-    i.requestId !== requestId ||
-    i.payout !== m.payout ||
-    i.mint !== m.mint ||
-    i.reference !==
-      serviceHash([
-        "HAX-SERVICE-PAYMENT/1",
-        i.customer,
-        i.provider,
-        i.jobId,
-        i.manifestHash,
-        i.termsHash,
-        requestId,
-      ]) ||
-    i.issuedAt < r.issuedAt - 2000 ||
-    i.issuedAt > now + 2000 ||
-    i.expiresAt <= now ||
-    i.expiresAt <= i.issuedAt ||
-    i.expiresAt > r.expiresAt ||
-    i.expiresAt > m.expiresAt ||
-    i.expiresAt - i.issuedAt > 600000
-  )
+  if (i.requestId !== requestId || i.issuedAt < r.issuedAt - 2000 || i.expiresAt > r.expiresAt)
     throw Error("Invoice expired or changed.");
   return i;
 }
@@ -369,14 +325,10 @@ export function bindProof(raw: unknown, i: ServiceInvoice): ServiceProof {
   ] as const)
     if (p[k] !== i[k]) throw Error("Payment proof binding mismatch.");
   if (p.invoiceHash !== serviceHash(i) || p.submittedAt < i.issuedAt - 2000)
-    throw Error("Payment proof unbound.");
+    throw Error("Payment proof expired or unbound.");
   return p;
 }
-export function bindResult(
-  raw: unknown,
-  r: ServiceRequest,
-  i: ServiceInvoice,
-): ServiceResult {
+export function bindResult(raw: unknown, r: ServiceRequest, i: ServiceInvoice): ServiceResult {
   const s = serviceResultSchema.parse(raw);
   for (const k of [
     "customer",
@@ -410,15 +362,10 @@ export function limitsPass(
     impact * 100n <= BigInt(t.maxImpactBps) * 10n ** 18n
   );
 }
-export const serviceText = (m: ServiceMessage) => ({
-  kind: "text" as const,
-  body: canonical(m),
-});
-export function parseServiceText(p: {
-  kind: string;
-  body?: string;
-}): ServiceMessage {
+export const serviceText = (m: ServiceMessage) => ({ kind: "text" as const, body: canonical(m) });
+export function parseServiceText(p: { kind: string; body?: string }): ServiceMessage {
   if (p.kind !== "text" || !p.body || p.body.length > 16000)
     throw Error("Invalid private service message.");
   return serviceMessage(JSON.parse(p.body));
 }
+
